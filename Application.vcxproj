@@ -254,6 +254,7 @@
     <ClInclude Include="IDebug.h" />
     <ClInclude Include="Ix64.h" />
     <ClInclude Include="line.h" />
+    <ClInclude Include="RasterMisc.h" />
     <ClInclude Include="rpg_math.h" />
     <ClInclude Include="tri.h" />
     <ClInclude Include="Unused.h" />

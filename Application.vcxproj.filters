@@ -47,5 +47,8 @@
     <ClInclude Include="Unused.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="RasterMisc.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

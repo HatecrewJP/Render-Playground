@@ -23,6 +23,10 @@ extern "C" {
 		int MiddleClick;
 		int KeyR;
 		int KeySpace;
+		int KeyUp;
+		int KeyDown;
+		int KeyLeft;
+		int KeyRight;
 	};
 	#define RENDER_FRAME(name) void name (struct IDebugContext *DebugCTX, struct IScreenBuffer *Buffer, int *XOffset, struct IInput *Input, bool *EnableFrameTime, void *MemBuffer, int MemSize)
 	typedef RENDER_FRAME(render_frame);

@@ -23,15 +23,14 @@ target:
   executable: "x64/Optimized Debug/Platform.exe"
   working_directory: "x64/Optimized Debug"
   label: Optimized
-  enabled: 0
 }
-debug_info:
+breakpoint:
 {
-  path: "D:/dev/Render-Playground/x64/Debug/Platform.pdb"
-  timestamp: 66231578572324
+  address_location: 0x7ff7e881fa05
+  hit_count: 0
 }
-debug_info:
+breakpoint:
 {
-  path: "D:/dev/Render-Playground/x64/Debug/Application.pdb"
-  timestamp: 66231596319882
+  source_location: "Application.cpp:292:1"
+  hit_count: 1
 }

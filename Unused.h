@@ -1128,8 +1128,6 @@ internal void fxd_RasterizeTri2(IScreenBuffer *Buffer,
 		float BaryB = BaryBRow;
 		float BaryC = BaryCRow;
 
-
-
 		unsigned *Pixels = Row;
 		int Index = FxdToIntF(Y) * Buffer->Width + FxdToIntF(PX);
 		for(fxd_24_8 X = MinX; X <= MaxX; X += FXD_ONE){
@@ -1156,6 +1154,7 @@ internal void fxd_RasterizeTri2(IScreenBuffer *Buffer,
 		BaryCRow += BaryCRowInc;
 
 	}
+	
 }
 
 

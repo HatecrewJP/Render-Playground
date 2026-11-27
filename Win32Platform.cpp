@@ -233,8 +233,8 @@ int APIENTRY WinMain(HINSTANCE hInst, HINSTANCE hInstPrev, PSTR cmdline, int cmd
 		WS_OVERLAPPEDWINDOW | WS_VISIBLE, 
 		0, 
 		0, 
-		2560, 
-		1440, 
+		1920, 
+		1080, 
 		NULL, 
 		NULL, 
 		hInst, 
@@ -317,6 +317,10 @@ int APIENTRY WinMain(HINSTANCE hInst, HINSTANCE hInstPrev, PSTR cmdline, int cmd
 				
 				Input.KeyR = WParam == 'R';
 				Input.KeySpace = WParam == VK_SPACE;
+				Input.KeyUp = WParam == VK_UP;
+				Input.KeyDown = WParam == VK_DOWN;
+				Input.KeyLeft = WParam == VK_LEFT;
+				Input.KeyRight = WParam == VK_RIGHT;
 
 				printf("%u\n", State.ScanCode);
 			}break;
