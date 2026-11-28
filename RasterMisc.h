@@ -83,7 +83,7 @@ internal void fxd_RasterizeRectangle(IScreenBuffer *Buffer,
 
 
 
-internal void fxd_DrawQuad(IScreenBuffer *Buffer,
+/*internal void fxd_DrawQuad(IScreenBuffer *Buffer,
 	fxd_24_8 X1, fxd_24_8 Y1, fxd_24_8 Z1, float *Attr1,
 	fxd_24_8 X2, fxd_24_8 Y2, fxd_24_8 Z2, float *Attr2,
 	fxd_24_8 X3, fxd_24_8 Y3, fxd_24_8 Z3, float *Attr3,
@@ -92,7 +92,7 @@ internal void fxd_DrawQuad(IScreenBuffer *Buffer,
 	//Diagonal is 2-4
 	fxd_RasterizeTri(Buffer, X1, Y1, Z1, Attr1, X2, Y2, Z2,Attr2, X4, Y4, Z4, Attr4);
 	fxd_RasterizeTri(Buffer, X3, Y3, Z3, Attr3, X4, Y4, Z4,Attr4, X2, Y2, Z2, Attr2);
-}
+}*/
 
 internal void fxd_DrawQuadSSE(IScreenBuffer *Buffer,
 	fxd_24_8 X1, fxd_24_8 Y1, float *Attr1,
@@ -170,12 +170,12 @@ internal void fxd_RasterizePoint2(IScreenBuffer *Buffer,
 	}
 }
 
-internal void fxd_RasterizePoint3(IScreenBuffer *Buffer,
-	fxd_24_8 X, fxd_24_8 Y, fxd_24_8 Z,
-	float *fColor){
-	fxd_RasterizeTri(Buffer, X - FXD_HALF, Y - FXD_HALF, Z, fColor, X - FXD_HALF, Y + FXD_HALF, Z, fColor, X + FXD_HALF, Y - FXD_HALF, Z, fColor);
-	fxd_RasterizeTri(Buffer, X - FXD_HALF, Y + FXD_HALF, Z, fColor, X + FXD_HALF, Y + FXD_HALF, Z, fColor, X + FXD_HALF, Y - FXD_HALF, Z, fColor);
-}
+//internal void fxd_RasterizePoint3(IScreenBuffer *Buffer,
+//	fxd_24_8 X, fxd_24_8 Y, fxd_24_8 Z,
+//	float *fColor){
+//	fxd_RasterizeTri(Buffer, X - FXD_HALF, Y - FXD_HALF, Z, fColor, X - FXD_HALF, Y + FXD_HALF, Z, fColor, X + FXD_HALF, Y - FXD_HALF, Z, fColor);
+//	fxd_RasterizeTri(Buffer, X - FXD_HALF, Y + FXD_HALF, Z, fColor, X + FXD_HALF, Y + FXD_HALF, Z, fColor, X + FXD_HALF, Y - FXD_HALF, Z, fColor);
+//}
 
 
 

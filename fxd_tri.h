@@ -54,15 +54,16 @@ internal bool fxd_TestTopLeftRule(fxd_24_8 AX, fxd_24_8 AY, fxd_24_8 BX, fxd_24_
 internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 	fxd_24_8 _AX, fxd_24_8 _AY, fxd_24_8 _AZ, float *_AttrA,
 	fxd_24_8 _BX, fxd_24_8 _BY, fxd_24_8 _BZ, float *_AttrB,
-	fxd_24_8 _CX, fxd_24_8 _CY, fxd_24_8 _CZ, float *_AttrC
+	fxd_24_8 _CX, fxd_24_8 _CY, fxd_24_8 _CZ, float *_AttrC,
+	float *DepthBuffer, int DepthWidth, int DepthHeight
 ){
 	//Based on https://fgiesen.wordpress.com/2013/02/08/triangle-rasterization-in-practice/
 	//Input is Y-Down Counter-Clockwise tri. But the math is for Y-Up coordinate systems
 	//Change the orientation by swapping the order of the second and third vertex
 	//Then process this as a Y-Up Counter-Clockwise try
-	fxd_24_8 AX = _AX; fxd_24_8 AY = _AY;
-	fxd_24_8 BX = _CX; fxd_24_8 BY = _CY;
-	fxd_24_8 CX = _BX; fxd_24_8 CY = _BY;
+	fxd_24_8 AX = _AX; fxd_24_8 AY = _AY; float AZ = FxdToFloat(_AZ);
+	fxd_24_8 BX = _CX; fxd_24_8 BY = _CY; float BZ = FxdToFloat(_CZ);
+	fxd_24_8 CX = _BX; fxd_24_8 CY = _BY; float CZ = FxdToFloat(_BZ);
 	
 
 	float *AttrA = _AttrA;
@@ -113,6 +114,33 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 	fxd_24_8 W0Row = fxd_TriOrientationS(AX, AY, BX, BY, PX, PY);
 	fxd_24_8 W1Row = fxd_TriOrientationS(BX, BY, CX, CY, PX, PY);
 	fxd_24_8 W2Row = fxd_TriOrientationS(AX, AY, PX, PY, CX, CY);
+
+	//Setup Depth Interpolation
+	float DepthW0Row = FxdToFloat(W0Row) / FxdToFloat(Area);
+	float DepthW1Row = FxdToFloat(W1Row) / FxdToFloat(Area);
+	float DepthW2Row = FxdToFloat(W2Row) / FxdToFloat(Area);
+
+	float DepthInc0 = FxdToFloat(Inc0) / FxdToFloat(Area);
+	float DepthInc1 = FxdToFloat(Inc1) / FxdToFloat(Area);
+	float DepthInc2 = FxdToFloat(Inc2) / FxdToFloat(Area);
+
+	float DepthRowInc0 = FxdToFloat(RowInc0) / FxdToFloat(Area);
+	float DepthRowInc1 = FxdToFloat(RowInc1) / FxdToFloat(Area);
+	float DepthRowInc2 = FxdToFloat(RowInc2) / FxdToFloat(Area);
+
+	float DepthARow = DepthW1Row * AZ;
+	float DepthBRow = DepthW2Row * BZ;
+	float DepthCRow = DepthW0Row * CZ;
+
+	float DepthAInc = DepthInc1 * AZ;
+	float DepthBInc = DepthInc2 * BZ;
+	float DepthCInc = DepthInc0 * CZ;
+
+	float DepthARowInc = DepthRowInc1 * AZ;
+	float DepthBRowInc = DepthRowInc2 * BZ;
+	float DepthCRowInc = DepthRowInc0 * CZ;
+
+
 
 	//Setup Attribute Interpolation
 	float AttrW0Row = FxdToFloat(W0Row) / FxdToFloat(Area);
@@ -179,10 +207,15 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 	int OffsetY = FxdToIntF(PY);
 	int OffsetX = FxdToIntF(PX);
 	unsigned *Row = Buffer->Data + OffsetY * Buffer->Width + OffsetX;
+	float *DepthRow = DepthBuffer + OffsetY * DepthWidth + OffsetX;
 	for(fxd_24_8 Y = MinY; Y <= MaxY; Y += FXD_ONE){
 		fxd_24_8 W0 = W0Row;
 		fxd_24_8 W1 = W1Row;
 		fxd_24_8 W2 = W2Row;
+
+		float DepthA = DepthARow;
+		float DepthB = DepthBRow;
+		float DepthC = DepthCRow;
 
 		float AttrWA[4];
 		float AttrWB[4];
@@ -193,8 +226,12 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 		memcpy(AttrWC, AttrWCRow, sizeof(*AttrWC) * 4);
 
 		unsigned *Pixels = Row;
+		float *Depths = DepthRow;
 		for(fxd_24_8 X = MinX; X <= MaxX; X += FXD_ONE){
 			unsigned Pixel = *Pixels;
+			float NewDepth = (DepthA + DepthB + DepthC);
+			float Depth = *Depths;
+			
 
 			float fColor[4] = {0};
 			fColor[0] = AttrWA[0] + AttrWB[0] + AttrWC[0];
@@ -204,8 +241,11 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 
 			unsigned AttrColor = Float4ToARGB(fColor);
 			
-			Pixel = ((W0 | W1 | W2) >= 0) ? AttrColor : Pixel;
+			Pixel = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? AttrColor : Pixel;
 			//Pixel = ((W0 | W1 | W2) >= 0) ? AttrColor : 0xffff00ff;
+
+			Depth = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? NewDepth : Depth;
+			*Depths = Depth;
 			*Pixels = Pixel;
 			W0 += Inc0;
 			W1 += Inc1;
@@ -225,9 +265,15 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 			AttrWC[3] += AttrCInc[3];
 
 
+			DepthA += DepthAInc;
+			DepthC += DepthBInc;
+			DepthB += DepthCInc;
+
 			Pixels++;
+			Depths++;
 		}
 		Row += Buffer->Width;
+		DepthRow += DepthWidth;
 		W0Row += RowInc0;
 		W1Row += RowInc1;
 		W2Row += RowInc2;
@@ -246,6 +292,9 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 		AttrWCRow[2] += AttrCRowInc[2];
 		AttrWCRow[3] += AttrCRowInc[3];
 
+		DepthARow += DepthARowInc;
+		DepthCRow += DepthBRowInc;
+		DepthBRow += DepthCRowInc;
 	}
 }
 
