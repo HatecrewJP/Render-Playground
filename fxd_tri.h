@@ -52,18 +52,18 @@ internal bool fxd_TestTopLeftRule(fxd_24_8 AX, fxd_24_8 AY, fxd_24_8 BX, fxd_24_
 
 
 internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
-	fxd_24_8 _AX, fxd_24_8 _AY, fxd_24_8 _AZ, float *_AttrA,
-	fxd_24_8 _BX, fxd_24_8 _BY, fxd_24_8 _BZ, float *_AttrB,
-	fxd_24_8 _CX, fxd_24_8 _CY, fxd_24_8 _CZ, float *_AttrC,
+	fxd_24_8 _AX, fxd_24_8 _AY, fxd_24_8 _AZ, fxd_24_8 _AW, float *_AttrA,
+	fxd_24_8 _BX, fxd_24_8 _BY, fxd_24_8 _BZ, fxd_24_8 _BW, float *_AttrB,
+	fxd_24_8 _CX, fxd_24_8 _CY, fxd_24_8 _CZ, fxd_24_8 _CW, float *_AttrC,
 	float *DepthBuffer, int DepthWidth, int DepthHeight
 ){
 	//Based on https://fgiesen.wordpress.com/2013/02/08/triangle-rasterization-in-practice/
 	//Input is Y-Down Counter-Clockwise tri. But the math is for Y-Up coordinate systems
 	//Change the orientation by swapping the order of the second and third vertex
 	//Then process this as a Y-Up Counter-Clockwise try
-	fxd_24_8 AX = _AX; fxd_24_8 AY = _AY; float AZ = FxdToFloat(_AZ);
-	fxd_24_8 BX = _CX; fxd_24_8 BY = _CY; float BZ = FxdToFloat(_CZ);
-	fxd_24_8 CX = _BX; fxd_24_8 CY = _BY; float CZ = FxdToFloat(_BZ);
+	fxd_24_8 AX = _AX; fxd_24_8 AY = _AY; float AZ = FxdToFloat(_AZ); float AW = FxdToFloat(_AW);
+	fxd_24_8 BX = _CX; fxd_24_8 BY = _CY; float BZ = FxdToFloat(_CZ); float BW = FxdToFloat(_CW);
+	fxd_24_8 CX = _BX; fxd_24_8 CY = _BY; float CZ = FxdToFloat(_BZ); float CW = FxdToFloat(_BW);
 	
 
 	float *AttrA = _AttrA;
@@ -114,6 +114,8 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 	fxd_24_8 W0Row = fxd_TriOrientationS(AX, AY, BX, BY, PX, PY);
 	fxd_24_8 W1Row = fxd_TriOrientationS(BX, BY, CX, CY, PX, PY);
 	fxd_24_8 W2Row = fxd_TriOrientationS(AX, AY, PX, PY, CX, CY);
+
+	
 
 	//Setup Depth Interpolation
 	float DepthW0Row = FxdToFloat(W0Row) / FxdToFloat(Area);
@@ -172,18 +174,18 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 	AttrWCRow[3] = AttrC[3] * AttrW0Row;
 
 	float AttrAInc[4], AttrBInc[4], AttrCInc[4];
-	AttrAInc[0] = AttrA[0] * AttrInc1;
-	AttrAInc[1] = AttrA[1] * AttrInc1;
-	AttrAInc[2] = AttrA[2] * AttrInc1;
-	AttrAInc[3] = AttrA[3] * AttrInc1;
-	AttrBInc[0] = AttrB[0] * AttrInc2;
-	AttrBInc[1] = AttrB[1] * AttrInc2;
-	AttrBInc[2] = AttrB[2] * AttrInc2;
-	AttrBInc[3] = AttrB[3] * AttrInc2;
-	AttrCInc[0] = AttrC[0] * AttrInc0;
-	AttrCInc[1] = AttrC[1] * AttrInc0;
-	AttrCInc[2] = AttrC[2] * AttrInc0;
-	AttrCInc[3] = AttrC[3] * AttrInc0;
+	AttrAInc[0] = (AttrA[0] * AttrInc1);
+	AttrAInc[1] = (AttrA[1] * AttrInc1);
+	AttrAInc[2] = (AttrA[2] * AttrInc1);
+	AttrAInc[3] = (AttrA[3] * AttrInc1);
+	AttrBInc[0] = (AttrB[0] * AttrInc2);
+	AttrBInc[1] = (AttrB[1] * AttrInc2);
+	AttrBInc[2] = (AttrB[2] * AttrInc2);
+	AttrBInc[3] = (AttrB[3] * AttrInc2);
+	AttrCInc[0] = (AttrC[0] * AttrInc0);
+	AttrCInc[1] = (AttrC[1] * AttrInc0);
+	AttrCInc[2] = (AttrC[2] * AttrInc0);
+	AttrCInc[3] = (AttrC[3] * AttrInc0);
 
 	float AttrARowInc[4], AttrBRowInc[4], AttrCRowInc[4];
 	AttrARowInc[0] = AttrA[0] * AttrRowInc1;
@@ -241,10 +243,8 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 
 			unsigned AttrColor = Float4ToARGB(fColor);
 			
-			Pixel = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? AttrColor : Pixel;
-			//Pixel = ((W0 | W1 | W2) >= 0) ? AttrColor : 0xffff00ff;
-
-			Depth = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? NewDepth : Depth;
+			Pixel = ((W0 | W1 | W2) >= 0 && NewDepth >= Depth) ? AttrColor : Pixel;
+			Depth = ((W0 | W1 | W2) >= 0 && NewDepth >= Depth) ? NewDepth : Depth;
 			*Depths = Depth;
 			*Pixels = Pixel;
 			W0 += Inc0;
@@ -263,6 +263,7 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 			AttrWC[1] += AttrCInc[1];
 			AttrWC[2] += AttrCInc[2];
 			AttrWC[3] += AttrCInc[3];
+
 
 
 			DepthA += DepthAInc;
@@ -295,6 +296,172 @@ internal void fxd_RasterizeTri(IScreenBuffer *Buffer,
 		DepthARow += DepthARowInc;
 		DepthCRow += DepthBRowInc;
 		DepthBRow += DepthCRowInc;
+	}
+}
+
+internal void fxd_RasterizeTri2(IScreenBuffer *Buffer,
+	fxd_24_8 _AX, fxd_24_8 _AY, fxd_24_8 _AZ, fxd_24_8 _AW, float *_AttrA,
+	fxd_24_8 _BX, fxd_24_8 _BY, fxd_24_8 _BZ, fxd_24_8 _BW, float *_AttrB,
+	fxd_24_8 _CX, fxd_24_8 _CY, fxd_24_8 _CZ, fxd_24_8 _CW, float *_AttrC,
+	float *DepthBuffer, int DepthWidth, int DepthHeight
+){
+	//Perspective Correct interpolation
+
+
+	//Based on https://fgiesen.wordpress.com/2013/02/08/triangle-rasterization-in-practice/
+	//Input is Y-Down Counter-Clockwise tri. But the math is for Y-Up coordinate systems
+	//Change the orientation by swapping the order of the second and third vertex
+	//Then process this as a Y-Up Counter-Clockwise try
+	fxd_24_8 AX = _AX; fxd_24_8 AY = _AY; float AZ = FxdToFloat(_AZ); float AW = FxdToFloat(_AW);
+	fxd_24_8 BX = _CX; fxd_24_8 BY = _CY; float BZ = FxdToFloat(_CZ); float BW = FxdToFloat(_CW);
+	fxd_24_8 CX = _BX; fxd_24_8 CY = _BY; float CZ = FxdToFloat(_BZ); float CW = FxdToFloat(_BW);
+	
+
+	float *AttrA = _AttrA;
+	float *AttrB = _AttrC;
+	float *AttrC = _AttrB;
+
+	fxd_24_8 Area = fxd_TriOrientationS(AX, AY, BX, BY, CX, CY);
+	// Orientation < 0: Clockwise Orientation
+	// Orientation == 0: Triangle with Area 0
+	if(Area <= 0){
+		return;
+	}
+
+	fxd_24_8 MinX = fxd_Floor(fxd_Min3(AX, BX, CX)) + FXD_HALF;
+	fxd_24_8 MinY = fxd_Floor(fxd_Min3(AY, BY, CY)) + FXD_HALF;
+	fxd_24_8 MaxX = fxd_Floor(fxd_Max3(AX, BX, CX)) + FXD_HALF;
+	fxd_24_8 MaxY = fxd_Floor(fxd_Max3(AY, BY, CY)) + FXD_HALF;
+
+	if(MinX < FXD_HALF){
+		MinX = FXD_HALF;
+	}
+	if(MinY < FXD_HALF){
+		MinY = FXD_HALF;
+	}
+	if(MaxX >= IntToFxd(Buffer->Width) - FXD_HALF){
+		MaxX = IntToFxd(Buffer->Width) - FXD_HALF;
+	}
+	if(MaxY >= IntToFxd(Buffer->Height) - FXD_HALF){
+		MaxY = IntToFxd(Buffer->Height) - FXD_HALF;
+	}
+
+	//Setup Position Interpolation
+	fxd_24_8 Inc0 = (AY - BY);
+	fxd_24_8 Inc1 = (BY - CY);
+	fxd_24_8 Inc2 = (CY - AY);
+
+	fxd_24_8 RowInc0 = (BX - AX);
+	fxd_24_8 RowInc1 = (CX - BX);
+	fxd_24_8 RowInc2 = (AX - CX);
+
+	fxd_24_8 PX = MinX;
+	fxd_24_8 PY = MinY;
+
+	fxd_24_8 Bias0 = fxd_TestTopLeftRule(BX, BY, AX, AY) ? 0 : -FXD_FRAC_MIN;
+	fxd_24_8 Bias1 = fxd_TestTopLeftRule(CX, CY, BX, BY) ? 0 : -FXD_FRAC_MIN;
+	fxd_24_8 Bias2 = fxd_TestTopLeftRule(AX, AY, CX, CY) ? 0 : -FXD_FRAC_MIN;
+
+	fxd_24_8 W0Row = fxd_TriOrientationS(AX, AY, BX, BY, PX, PY);
+	fxd_24_8 W1Row = fxd_TriOrientationS(BX, BY, CX, CY, PX, PY);
+	fxd_24_8 W2Row = fxd_TriOrientationS(AX, AY, PX, PY, CX, CY);
+
+	
+	//Setup Depth Interpolation
+	float BaryW0Row = FxdToFloat(W0Row) / FxdToFloat(Area);
+	float BaryW1Row = FxdToFloat(W1Row) / FxdToFloat(Area);
+	float BaryW2Row = FxdToFloat(W2Row) / FxdToFloat(Area);
+
+	float BaryInc0 = FxdToFloat(Inc0) / FxdToFloat(Area);
+	float BaryInc1 = FxdToFloat(Inc1) / FxdToFloat(Area);
+	float BaryInc2 = FxdToFloat(Inc2) / FxdToFloat(Area);
+
+	float BaryRowInc0 = FxdToFloat(RowInc0) / FxdToFloat(Area);
+	float BaryRowInc1 = FxdToFloat(RowInc1) / FxdToFloat(Area);
+	float BaryRowInc2 = FxdToFloat(RowInc2) / FxdToFloat(Area);
+
+	float BaryARow = BaryW1Row;
+	float BaryBRow = BaryW2Row;
+	float BaryCRow = BaryW0Row;
+
+	float BaryAInc = BaryInc1;
+	float BaryBInc = BaryInc2;
+	float BaryCInc = BaryInc0;
+
+	float BaryARowInc = BaryRowInc1;
+	float BaryBRowInc = BaryRowInc2;
+	float BaryCRowInc = BaryRowInc0;
+
+
+	W0Row += Bias0;
+	W1Row += Bias1;
+	W2Row += Bias2;
+	
+	int OffsetY = FxdToIntF(PY);
+	int OffsetX = FxdToIntF(PX);
+	unsigned *Row = Buffer->Data + OffsetY * Buffer->Width + OffsetX;
+	float *DepthRow = DepthBuffer + OffsetY * DepthWidth + OffsetX;
+	for(fxd_24_8 Y = MinY; Y <= MaxY; Y += FXD_ONE){
+		fxd_24_8 W0 = W0Row;
+		fxd_24_8 W1 = W1Row;
+		fxd_24_8 W2 = W2Row;
+
+		
+
+		float BaryA = BaryARow;
+		float BaryB = BaryBRow;
+		float BaryC = BaryCRow;
+
+	
+		
+		unsigned *Pixels = Row;
+		float *Depths = DepthRow;
+		for(fxd_24_8 X = MinX; X <= MaxX; X += FXD_ONE){
+			unsigned Pixel = *Pixels;
+			
+			
+			float z = 1.0f / (BaryA * AW + BaryB * BW + BaryC * CW);
+			float NewDepth = BaryA * AZ * AW * z + BaryB * BZ * BW * z + BaryC * CZ  *CW * z;
+			float Depth = *Depths;
+			float fColor[4] = {0};
+			fColor[0] = (AttrA[0] * AW) * BaryA * z + (AttrB[0] * BW) * BaryB * z + (AttrC[0] * CW) * BaryC * z;
+			fColor[1] = (AttrA[1] * AW) * BaryA * z + (AttrB[1] * BW) * BaryB * z + (AttrC[1] * CW) * BaryC * z;
+			fColor[2] = (AttrA[2] * AW) * BaryA * z + (AttrB[2] * BW) * BaryB * z + (AttrC[2] * CW) * BaryC * z;
+			fColor[3] = (AttrA[3] * AW) * BaryA * z + (AttrB[3] * BW) * BaryB * z + (AttrC[3] * CW) * BaryC * z;
+			
+			Assert((BaryA + BaryB + BaryC) <= 1.05f);
+			unsigned AttrColor = Float4ToARGB(fColor);
+			
+				Pixel = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? AttrColor : Pixel;
+				Depth = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? NewDepth : Depth;
+			
+			*Depths = Depth;
+			*Pixels = Pixel;
+			W0 += Inc0;
+			W1 += Inc1;
+			W2 += Inc2;
+
+
+
+
+			BaryA += BaryAInc;
+			BaryB += BaryBInc;
+			BaryC += BaryCInc;
+
+			Pixels++;
+			Depths++;
+		}
+		Row += Buffer->Width;
+		DepthRow += DepthWidth;
+		W0Row += RowInc0;
+		W1Row += RowInc1;
+		W2Row += RowInc2;
+
+
+
+		BaryARow += BaryARowInc;
+		BaryBRow += BaryBRowInc;
+		BaryCRow += BaryCRowInc;
 	}
 }
 

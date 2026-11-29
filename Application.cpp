@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <memory.h>
-
+#include <float.h>
 
 #include "Application.h"
 
@@ -54,25 +54,38 @@ struct fxd_Vertex{
 
 
 
-internal void DrawTriangleList(IScreenBuffer *Buffer, Vertex *VertexList, int VertexCount,
+internal void DrawTriangleList(IScreenBuffer *Buffer, Triangle *TriList, int TriCount, viewport Viewport,
 	float *DepthBuffer, int DepthWidth, int DepthHeight){
-	for(int i = 0; i < (VertexCount & ~2); i+=3){
+	for(int i = 0; i < TriCount; i++){
 		struct fxd_Vertex V1, V2, V3;
-		memcpy(&V1.Color,&VertexList[i+0].Color,sizeof(V1.Color));
-		memcpy(&V2.Color,&VertexList[i+1].Color,sizeof(V2.Color));
-		memcpy(&V3.Color,&VertexList[i+2].Color,sizeof(V3.Color));
+		memcpy(&V1.Color, &TriList[i].Vertices[0].Color, sizeof(V1.Color));
+		memcpy(&V2.Color, &TriList[i].Vertices[1].Color, sizeof(V2.Color));
+		memcpy(&V3.Color, &TriList[i].Vertices[2].Color, sizeof(V3.Color));
 
-		V1.X = FloatToFxd(VertexList[i + 0].X);
-		V2.X = FloatToFxd(VertexList[i + 1].X);
-		V3.X = FloatToFxd(VertexList[i + 2].X);
+		Assert(TriList[i].Vertices[0].W != 0.0f);
+		Assert(TriList[i].Vertices[1].W != 0.0f);
+		Assert(TriList[i].Vertices[2].W != 0.0f);
 
-		V1.Y = FloatToFxd(VertexList[i + 0].Y);
-		V2.Y = FloatToFxd(VertexList[i + 1].Y);
-		V3.Y = FloatToFxd(VertexList[i + 2].Y);
+		V1.X = FloatToFxd(TriList[i].Vertices[0].X) + FloatToFxd(Viewport.Width * 0.5f);
+		V2.X = FloatToFxd(TriList[i].Vertices[1].X) + FloatToFxd(Viewport.Width * 0.5f);
+		V3.X = FloatToFxd(TriList[i].Vertices[2].X) + FloatToFxd(Viewport.Width * 0.5f);
+
+		V1.Y = FloatToFxd(TriList[i].Vertices[0].Y) + FloatToFxd(Viewport.Height * 0.5f);
+		V2.Y = FloatToFxd(TriList[i].Vertices[1].Y) + FloatToFxd(Viewport.Height * 0.5f);
+		V3.Y = FloatToFxd(TriList[i].Vertices[2].Y) + FloatToFxd(Viewport.Height * 0.5f);
+
+		V1.Z = FloatToFxd(TriList[i].Vertices[0].Z);
+		V2.Z = FloatToFxd(TriList[i].Vertices[1].Z);
+		V3.Z = FloatToFxd(TriList[i].Vertices[2].Z);
+
+
+		V1.W = FloatToFxd(TriList[i].Vertices[0].W);
+		V2.W = FloatToFxd(TriList[i].Vertices[1].W);
+		V3.W = FloatToFxd(TriList[i].Vertices[2].W);
 		fxd_RasterizeTri(Buffer,
-			V1.X, V1.Y, V1.Z,V1.ColorArr,
-			V2.X, V2.Y, V2.Z,V2.ColorArr,
-			V3.X, V3.Y, V3.Z,V3.ColorArr,
+			V1.X, V1.Y, V1.Z, V1.W, V1.ColorArr,
+			V2.X, V2.Y, V2.Z, V2.W, V2.ColorArr,
+			V3.X, V3.Y, V3.Z, V3.W, V3.ColorArr,
 			DepthBuffer, DepthWidth, DepthHeight);
 	}
 }
@@ -80,8 +93,6 @@ internal void DrawTriangleList(IScreenBuffer *Buffer, Vertex *VertexList, int Ve
 internal void DrawIndexedTriangleList(IScreenBuffer *Buffer, Triangle *TriList, int TriCount, viewport Viewport,
 	float *DepthBuffer, int DepthWidth, int DepthHeight){
 	for(int i = 0; i <TriCount ; i++){
-		
-
 		struct fxd_Vertex V1, V2, V3;
 		memcpy(&V1.Color, &TriList[i].Vertices[0].Color, sizeof(V1.Color));
 		memcpy(&V2.Color, &TriList[i].Vertices[1].Color, sizeof(V2.Color));
@@ -111,15 +122,30 @@ internal void DrawIndexedTriangleList(IScreenBuffer *Buffer, Triangle *TriList, 
 		V3.W = FloatToFxd(TriList[i].Vertices[2].W);
 
 
-
+		long long TS1, TS2;
+		float TimeElapsed;
+		TS1 = GlobalDebugCTX->GetTime();
+		
 		
 		
 		fxd_RasterizeTri(Buffer,
-			V1.X, V1.Y, V1.Z, V1.ColorArr,
-			V2.X, V2.Y, V2.Z, V2.ColorArr,
-			V3.X, V3.Y, V3.Z, V3.ColorArr,
+			V1.X, V1.Y, V1.Z, V1.W, V1.ColorArr,
+			V2.X, V2.Y, V2.Z, V2.W, V2.ColorArr,
+			V3.X, V3.Y, V3.Z, V3.W, V3.ColorArr,
 			DepthBuffer, DepthWidth, DepthHeight);
+		TS2 = GlobalDebugCTX->GetTime();
+		TimeElapsed = (float)((TS2 - TS1) * 1000) / (float)GlobalDebugCTX->PerfCountFrequency;
+		printf("No Perspective correct interpolation: %f ms\n", TimeElapsed);
 
+		TS1 = GlobalDebugCTX->GetTime();
+		fxd_RasterizeTri2(Buffer,
+			V1.X, V1.Y, V1.Z, V1.W, V1.ColorArr,
+			V2.X, V2.Y, V2.Z, V2.W, V2.ColorArr,
+			V3.X, V3.Y, V3.Z, V3.W, V3.ColorArr,
+			DepthBuffer, DepthWidth, DepthHeight);
+		TS2 = GlobalDebugCTX->GetTime();
+		TimeElapsed = (float)((TS2 - TS1) * 1000) / (float)GlobalDebugCTX->PerfCountFrequency;
+		printf("Perspective Correect: %f ms\n\n", TimeElapsed);
 		
 	}
 }
@@ -209,21 +235,21 @@ internal void DrawIndexedTriangleListAVX(IScreenBuffer *Buffer, Vertex *VertexLi
 	}
 }
 
-internal Vertex PerspectiveDivide(Vertex v){
-	Vertex Res = v;
-	Res.X =  v.X / v.W;
-	Res.Y =  v.Y / v.W;
-	Res.Z =  v.Z / v.W;
-	Res.W = 1.0f / v.W;
-	return Res;
+internal Vertex PerspectiveDivide(Vertex *v){
+	Vertex *Res = v;
+	Res->X =  v->X / v->W;
+	Res->Y =  v->Y / v->W;
+	Res->Z =  v->Z / v->W;
+	Res->W =  1.0f / v->W;
+	return *Res;
 }
 
-internal Vertex ViewportScale(struct viewport Viewport, Vertex v){
-	Vertex Res = v;
-	Res.X = (v.X + 1) * Viewport.Width * 0.5f + Viewport.TopLeftX;
-	Res.Y = (1 - v.Y) * Viewport.Height * 0.5f + Viewport.TopLeftY;
-	Res.Z = Viewport.MinDepth + v.Z * (Viewport.MaxDepth - Viewport.MinDepth);
-	return Res;
+internal Vertex ViewportScale(struct viewport Viewport, Vertex *v){
+	Vertex *Res = v;
+	Res->X = (v->X + 1) * Viewport.Width * 0.5f + Viewport.TopLeftX;
+	Res->Y = (1 - v->Y) * Viewport.Height * 0.5f + Viewport.TopLeftY;
+	Res->Z = Viewport.MinDepth + v->Z * (Viewport.MaxDepth - Viewport.MinDepth);
+	return *Res;
 }
 
 
@@ -236,6 +262,15 @@ internal void ScaleVertexList(struct Vertex *Vertices, int VertexCount, float Sc
 }
 
 
+internal Vertex ClipZ(Vertex *v){
+	Vertex *Res = v;
+	//TODO Clipping
+	Assert(0.0f < Res->W);
+	Assert(-v->W <= Res->X && Res->X <=  v->W);
+	Assert(-v->W <= Res->Y && Res->Y <=  v->W);
+	Assert(0.0f <= Res->Z && Res->Z <= v->W);
+	return *Res;
+}
 
 RENDER_FRAME(RenderFrame){
 	int &Init = *(int*)MemBuffer;
@@ -247,7 +282,6 @@ RENDER_FRAME(RenderFrame){
 		Init = 0;
 	}
 	
-
 	if(!Init){
 
 		Init++;
@@ -255,45 +289,47 @@ RENDER_FRAME(RenderFrame){
 	static float delta = 1.0f;
 	if(Input->KeyDown){
 		delta -= 0.1f;
+		if(delta <= 1.0f) delta = 1.0f;
 	}
 	if(Input->KeyUp){
 		delta += 0.1f;
+		
 	}
 
-	static float delta2 = 0.0f;
+	static float delta2 = 0.2f;
 	if(Input->KeyLeft){
 		delta2 -= 0.1f;
+		if(delta2 <= 1.0f) delta = 1.0f;
 	}
 	if(Input->KeyRight){
 		delta2 += 0.1f;
 	}
 	unsigned BackgroundColor = 0xffa0a0a0;
-	SetBackgroundColorAVX(Buffer, BackgroundColor);
-	
-	
+	SetBackgroundColor(Buffer, BackgroundColor);
+
 	
 	struct Vertex Vertices[] = {
-		-0.5f,  0.5f, 1.0f, 2.0f, {255.0f,    0.0f,   0.0f, 255.f},
-		-0.5f, -0.5f, 1.0f, 2.0f, {255.0f,    0.0f,   0.0f, 255.f},
-		 0.5f,  0.5f, 1.0f, 2.0f, {255.0f,    0.0f,   0.0f, 255.f},
-		 0.5f, -0.5f, 1.0f, 2.0f, {   0.0f, 255.0f,   0.0f, 255.f},
+		-0.5f,  0.5f,  1.0f,  3.0f, { 255.0f,    0.0f,   0.0f,  255.f},
+		-0.5f, -0.5f,  1.0f,  3.0f, { 255.0f,    0.0f,   0.0f,  255.f},
+		 0.5f,  0.5f,  1.0f,  3.0f, {    0.0f,    0.0f,   0.0f, 255.f},
+		 0.5f, -0.5f,  1.0f,  3.0f, {    0.0f, 255.0f,   0.0f,  255.f},
 
-		-0.5f ,  0.5f, 0.2f, 1.0f, {   0.0f,   0.0f, 255.0f, 255.f},
-		-0.5f , -0.5f, 0.2f, 1.0f, {   0.0f,   0.0f, 255.0f, 255.f},
-		 0.5f ,  0.5f, 0.2f, 1.0f, {   0.0f,   0.0f, 255.0f, 255.f},
-		 0.5f , -0.5f, 0.2f, 1.0f, { 255.0f,   0.0f,   0.0f, 255.f},
+		-0.5f ,  0.5f, 1.0f, delta, {   0.0f,    0.0f, 255.0f, 255.f},
+		-0.5f , -0.5f, 1.0f, delta, {   0.0f,    0.0f, 255.0f, 255.f},
+		 0.5f ,  0.5f, 1.0f, 2.0f,  { 255.0f,    0.0f,   0.0f, 255.f},
+		 0.5f , -0.5f, 1.0f, 2.0f,  { 255.0f,    0.0f,   0.0f, 255.f},
 	};
 
 	int Indices[] = {
-		0,1,2,
-		1,3,2,
+		//0,1,2,
+		//1,3,2,
 
 		4,5,6,
 		5,7,6
 
 	};
 
-	Triangle TriList[4];
+	Triangle TriList[ArrayCount(Indices) / 3];
 
 	for(int i = 0; i < ArrayCount(TriList); i++){
 		int I0, I1, I2;
@@ -318,42 +354,43 @@ RENDER_FRAME(RenderFrame){
 	Viewport.MaxDepth = 0.0f;
 
 
+	Triangle TriStack[64] = {0};
+	int TriCount = 0;
+
 	for(int i = 0; i < ArrayCount(TriList); i++){
-
-		Triangle Tri = TriList[i];
-
-		Vertex v = Tri.Vertices[0];
-		v = PerspectiveDivide(v);
-		v = ViewportScale(Viewport, v);
-		Tri.Vertices[0] = v;
-
-		v = Tri.Vertices[1];
-		v = PerspectiveDivide(v);
-		v = ViewportScale(Viewport, v);
-		Tri.Vertices[1] = v;
-
-		v = Tri.Vertices[2];
-		v = PerspectiveDivide(v);
-		v = ViewportScale(Viewport, v);
-		Tri.Vertices[2] = v;
-
-		TriList[i] = Tri;
-
+		Triangle *Tri = &TriList[i];
+		ClipZ(&Tri->Vertices[0]);
+		ClipZ(&Tri->Vertices[1]);
+		ClipZ(&Tri->Vertices[2]);
+	}
+	for(int i = 0; i < ArrayCount(TriList); i++){
+		Triangle *Tri = &TriList[i];
+		PerspectiveDivide(&Tri->Vertices[0]);
+		PerspectiveDivide(&Tri->Vertices[1]);
+		PerspectiveDivide(&Tri->Vertices[2]);
+	}
+	for(int i = 0; i < ArrayCount(TriList); i++){
+		Triangle *Tri = &TriList[i];
+		ViewportScale(Viewport, &Tri->Vertices[0]);
+		ViewportScale(Viewport, &Tri->Vertices[1]);
+		ViewportScale(Viewport, &Tri->Vertices[2]);
 	}
 
 	int ZBufferWidth = Buffer->Width;
 	int ZBufferHeight = Buffer->Height;
 	float *DepthBuffer = (float *)MemBuffer + 32;
 
+	
+
 	for(int i = 0; i < ZBufferHeight * ZBufferWidth; i++){
 		DepthBuffer[i] = INFINITY;
 	}
 
+	DrawIndexedTriangleList(Buffer, TriList, ArrayCount(TriList), Viewport,
+		DepthBuffer, ZBufferWidth, ZBufferHeight);
 
-
-	DrawIndexedTriangleList(Buffer, TriList, ArrayCount(TriList),Viewport,
-		DepthBuffer,ZBufferWidth,ZBufferHeight);
 	
+
 	for(int y = 0; y < ZBufferHeight; y++){
 		for(int x = 0; x < ZBufferWidth; x++){
 			if(DepthBuffer[x + y * ZBufferWidth] == INFINITY) continue;
@@ -377,7 +414,9 @@ RENDER_FRAME(RenderFrame){
 			Buffer->Data[x + y * Buffer->Width] = Color;
 		}
 	}
-	
+
+
 }
+
 
 

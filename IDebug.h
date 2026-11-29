@@ -12,9 +12,9 @@ struct IDebugContext{
 /*
 	long long TS1, TS2;
 	float TimeElapsed;
-	TS1 = DebugCTX->GetTime();
-	TS2 = DebugCTX->GetTime();
-	TimeElapsed = (float)((TS2 - TS1) * 1000) / (float)DebugCTX->PerfCountFrequency;
+	TS1 = GlobalDebugCTX->GetTime();
+	TS2 = GlobalDebugCTX->GetTime();
+	TimeElapsed = (float)((TS2 - TS1) * 1000) / (float)GlobalDebugCTX->PerfCountFrequency;
 	printf("Setup: %f ms\n", TimeElapsed);
 */
 
