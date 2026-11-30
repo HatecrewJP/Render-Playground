@@ -251,6 +251,8 @@
     <ClInclude Include="Application.h" />
     <ClInclude Include="fxd.h" />
     <ClInclude Include="fxd_tri.h" />
+    <ClInclude Include="fxd_tri_AVX.h" />
+    <ClInclude Include="fxd_tri_sse.h" />
     <ClInclude Include="IDebug.h" />
     <ClInclude Include="Ix64.h" />
     <ClInclude Include="line.h" />

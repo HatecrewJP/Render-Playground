@@ -2,6 +2,8 @@
 
 recent_file: path: "Application.cpp"
 recent_file: path: "fxd_tri.h"
+recent_file: path: "fxd_tri_avx.h"
+recent_file: path: "fxd_tri_sse.h"
 recent_file: path: "fxd.h"
 recent_file: path: "Win32Platform.cpp"
 recent_file: path: "Application.h"
@@ -25,11 +27,6 @@ target:
   label: Optimized
   enabled: 1
 }
-breakpoint:
-{
-  address_location: 0x7ff7e881fa05
-  hit_count: 0
-}
 debug_info:
 {
   path: "D:/dev/Render-Playground/x64/Optimized Debug/Platform.pdb"
@@ -38,5 +35,5 @@ debug_info:
 debug_info:
 {
   path: "D:/dev/Render-Playground/x64/Optimized Debug/Application.pdb"
-  timestamp: 66232402705318
+  timestamp: 66232468647393
 }

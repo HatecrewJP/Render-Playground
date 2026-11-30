@@ -50,5 +50,11 @@
     <ClInclude Include="RasterMisc.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="fxd_tri_sse.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="fxd_tri_AVX.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>
