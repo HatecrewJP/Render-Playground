@@ -20,6 +20,7 @@ struct RGBA{
 			float R, G, B, A;
 		}c;
 		float arr[4];
+		__m128 sse;
 	};
 };
 
@@ -29,6 +30,7 @@ struct RenderTarget{
 	int Width;
 	int Height;
 };
+
 
 struct DepthBuffer{
 	float *Data;
@@ -176,6 +178,7 @@ internal void DrawIndexedTriangleList(struct RenderTarget *Target, struct Triang
 		
 	}
 }
+
 internal void DrawIndexedTriangleListSSE(struct RenderTarget *Target, struct Triangle *TriList, int TriCount, struct Viewport Viewport,
 	struct DepthBuffer *DepthBuffer){
 	for(int i = 0; i < TriCount; i++){
@@ -215,7 +218,7 @@ internal void DrawIndexedTriangleListSSE(struct RenderTarget *Target, struct Tri
 
 		TS1 = GlobalDebugCTX->GetTime();
 #if PERSPECTIVE_CORRECT
-		fxd_RasterizeTriSSE2(Target,
+		fxd_RasterizeTriSSE3(Target,
 			V1.X, V1.Y, V1.Z, V1.W, V1.ColorArr,
 			V2.X, V2.Y, V2.Z, V2.W, V2.ColorArr,
 			V3.X, V3.Y, V3.Z, V3.W, V3.ColorArr,
@@ -234,6 +237,8 @@ internal void DrawIndexedTriangleListSSE(struct RenderTarget *Target, struct Tri
 
 	}
 }
+
+
 internal void DrawIndexedTriangleListAVX(struct RenderTarget *Target, Triangle *TriList, int TriCount, struct Viewport Viewport,
 	struct DepthBuffer *DepthBuffer){
 	for(int i = 0; i < TriCount; i++){
@@ -352,11 +357,14 @@ RENDER_FRAME(RenderFrame){
 	RenderTarget.Width = Buffer->Width;
 	RenderTarget.Height = Buffer->Height;
 
+	
+
 	struct DepthBuffer DepthBuffer;
 	DepthBuffer.Width = RenderTarget.Width;
 	DepthBuffer.Height = RenderTarget.Height;
 	DepthBuffer.Data = (float*)MemBuffer + 32;
 
+	
 
 
 	Viewport Viewport;
@@ -389,24 +397,26 @@ RENDER_FRAME(RenderFrame){
 		delta2 += 0.1f;
 	}
 	struct RGBA BackgroundColor = {160.0f, 160.0f, 160.0f, 255.0f};
+
 	SetBackgroundColorAVX(&RenderTarget, BackgroundColor);
+
 
 	
 	struct Vertex Vertices[] = {
-		-0.5f,  0.5f,  1.0f,  2.0f, { 255.0f,    0.0f,   0.0f,  50.f},
-		-0.5f, -0.5f,  1.0f,  2.0f, { 255.0f,    0.0f,   0.0f,  50.f},
-		 0.5f,  0.5f,  1.0f,  2.0f, {    0.0f,    0.0f,   0.0f, 50.f},
-		 0.5f, -0.5f,  1.0f,  2.0f, {    0.0f, 255.0f,   0.0f,  50.f},
+		-0.5f,  0.5f,  1.0f,  2.0f, { 255.0f,    0.0f,   0.0f,  255.f},
+		-0.5f, -0.5f,  1.0f,  2.0f, { 255.0f,    0.0f,   0.0f,  255.f},
+		 0.5f,  0.5f,  1.0f,  2.0f, {    0.0f,    0.0f,   0.0f, 255.f},
+		 0.5f, -0.5f,  1.0f,  2.0f, {    0.0f, 255.0f,   0.0f,  255.f},
 
-		-1.0f ,  1.0f, 1.0f, delta, {   0.0f,    0.0f, 255.0f, 255.f},
-		-1.0f , -1.0f, 1.0f, delta, {   0.0f,    0.0f, 255.0f, 255.f},
-		 1.0f ,  1.0f, 1.0f, 1.0f ,  { 255.0f,    0.0f,   0.0f, 255.f},
-		 1.0f , -1.0f, 1.0f, 1.0f ,  { 255.0f,    0.0f,   0.0f, 255.f},
+		-1.0f ,  1.0f, 1.0f, delta, {   0.0f,   0.0f, 255.0f, 125.0f},
+		-1.0f , -1.0f, 1.0f, delta, {   0.0f,   0.0f, 255.0f, 125.0f},
+		 1.0f ,  1.0f, 1.0f, 1.0f , { 255.0f,   0.0f,   0.0f, 125.0f},
+		 1.0f , -1.0f, 1.0f, 1.0f , { 255.0f,   0.0f,   0.0f, 125.0f},
 	};
 
 	int Indices[] = {
-		//0,1,2,
-		//1,3,2,
+		0,1,2,
+		1,3,2,
 
 		4,5,6,
 		5,7,6
@@ -458,35 +468,16 @@ RENDER_FRAME(RenderFrame){
 	for(int i = 0; i < DepthBuffer.Width * DepthBuffer.Height; i++){
 		DepthBuffer.Data[i] = INFINITY;
 	}
-	DrawIndexedTriangleListAVX(&RenderTarget, TriList, ArrayCount(TriList), Viewport, &DepthBuffer);
+	
+	DrawIndexedTriangleListSSE(&RenderTarget, TriList, ArrayCount(TriList), Viewport, &DepthBuffer);
+
+	
+
 
 	printf("\n");
 	
 
 
-	//for(int y = 0; y < DepthBuffer.Height; y++){
-	//	for(int x = 0; x < DepthBuffer.Width; x++){
-	//		if(DepthBuffer.Data[x + y * DepthBuffer.Width] == INFINITY) continue;
-	//		unsigned Color = Buffer->Data[x + y * Buffer->Width];
-	//		byte R = (Color >> 16) & 0xff;
-	//		byte G = (Color >>  8) & 0xff;
-	//		byte B = (Color >>  0) & 0xff;
-	//		byte A = (Color >> 24) & 0xff;
-	//		
-	//		R = (A * R) / (byte)0xff + ((byte)0xff - A) * (byte)0xa0 / (byte)0xff;
-	//		G = (A * G) / (byte)0xff + ((byte)0xff - A) * (byte)0xa0 / (byte)0xff;
-	//		B = (A * B) / (byte)0xff + ((byte)0xff - A) * (byte)0xa0 / (byte)0xff;
-	//
-	//
-	//		Color = 0;
-	//		Color |= (R << 16);
-	//		Color |= (G <<  8);
-	//		Color |= (B <<  0);
-	//		Color |= (0xff << 24);
-	//
-	//		Buffer->Data[x + y * Buffer->Width] = Color;
-	//	}
-	//}
 
 
 }

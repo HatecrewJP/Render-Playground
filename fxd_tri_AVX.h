@@ -659,3 +659,4 @@ internal void fxd_RasterizeTriAVX2(struct RenderTarget *Target,
 		BaryCRowV = _mm256_add_ps(BaryCRowV, BaryCRowIncV);
 	}
 }
+

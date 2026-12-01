@@ -1367,4 +1367,330 @@ internal void fxd_RasterizeTriAVX3(struct IScreenBuffer *Buffer,
 
 
 }
+
+
+
+//Rasterizes Pixel as float4 instead of uint
+internal void fxd_RasterizeTriSSE3(struct RenderTarget2 *Target,
+	fxd_24_8 _AX, fxd_24_8 _AY, fxd_24_8 _AZ, fxd_24_8 _AW, float *_AttrA,
+	fxd_24_8 _BX, fxd_24_8 _BY, fxd_24_8 _BZ, fxd_24_8 _BW, float *_AttrB,
+	fxd_24_8 _CX, fxd_24_8 _CY, fxd_24_8 _CZ, fxd_24_8 _CW, float *_AttrC,
+	struct DepthBuffer *DepthBuffer
+){
+	//Based on https://fgiesen.wordpress.com/2013/02/08/triangle-rasterization-in-practice/
+	//Input is Y-Down Counter-Clockwise tri. But the math is for Y-Up coordinate systems
+	//Change the orientation by swapping the order of the second and third vertex
+	//Then process this as a Y-Up Counter-Clockwise try
+	float AW = FxdToFloat(_AW); fxd_24_8 AX = _AX; fxd_24_8 AY = _AY; float AZ = FxdToFloat(_AZ) / AW;
+	float BW = FxdToFloat(_CW); fxd_24_8 BX = _CX; fxd_24_8 BY = _CY; float BZ = FxdToFloat(_CZ) / BW;
+	float CW = FxdToFloat(_BW); fxd_24_8 CX = _BX; fxd_24_8 CY = _BY; float CZ = FxdToFloat(_BZ) / CW;
+
+	float *AttrA = _AttrA;
+	float *AttrB = _AttrC;
+	float *AttrC = _AttrB;
+
+	__m128 AttrAV[4], AttrBV[4], AttrCV[4];
+	AttrAV[0] = _mm_set_ps1(AttrA[0]);
+	AttrAV[1] = _mm_set_ps1(AttrA[1]);
+	AttrAV[2] = _mm_set_ps1(AttrA[2]);
+	AttrAV[3] = _mm_set_ps1(AttrA[3]);
+
+
+	AttrBV[0] = _mm_set_ps1(AttrB[0]);
+	AttrBV[1] = _mm_set_ps1(AttrB[1]);
+	AttrBV[2] = _mm_set_ps1(AttrB[2]);
+	AttrBV[3] = _mm_set_ps1(AttrB[3]);
+
+	AttrCV[0] = _mm_set_ps1(AttrC[0]);
+	AttrCV[1] = _mm_set_ps1(AttrC[1]);
+	AttrCV[2] = _mm_set_ps1(AttrC[2]);
+	AttrCV[3] = _mm_set_ps1(AttrC[3]);
+
+	__m128 AZV = _mm_set_ps1(AZ);
+	__m128 BZV = _mm_set_ps1(BZ);
+	__m128 CZV = _mm_set_ps1(CZ);
+
+	__m128 AWV = _mm_set_ps1(AW);
+	__m128 BWV = _mm_set_ps1(BW);
+	__m128 CWV = _mm_set_ps1(CW);
+
+	int Area = fxd_TriOrientationS(AX, AY, BX, BY, CX, CY);
+	// Orientation < 0: Clockwise Orientation
+	// Orientation == 0: Triangle with Area 0
+	if(Area <= 0){
+		return;
+	}
+
+	fxd_24_8 MinX = fxd_Floor(fxd_Min3(AX, BX, CX)) + FXD_HALF;
+	fxd_24_8 MinY = fxd_Floor(fxd_Min3(AY, BY, CY)) + FXD_HALF;
+	fxd_24_8 MaxX = fxd_Floor(fxd_Max3(AX, BX, CX)) + FXD_HALF;
+	fxd_24_8 MaxY = fxd_Floor(fxd_Max3(AY, BY, CY)) + FXD_HALF;
+
+	if(MinX < FXD_HALF){
+		MinX = FXD_HALF;
+	}
+	if(MinY < FXD_HALF){
+		MinY = FXD_HALF;
+	}
+	if(MaxX >= IntToFxd(Target->Width) - FXD_HALF){
+		MaxX = IntToFxd(Target->Width) - FXD_HALF;
+	}
+	if(MaxY >= IntToFxd(Target->Height) - FXD_HALF){
+		MaxY = IntToFxd(Target->Height) - FXD_HALF;
+	}
+	//Setup Position Interpolation
+	fxd_24_8 Inc0 = (AY - BY);
+	fxd_24_8 Inc1 = (BY - CY);
+	fxd_24_8 Inc2 = (CY - AY);
+
+	fxd_24_8 RowInc0 = (BX - AX);
+	fxd_24_8 RowInc1 = (CX - BX);
+	fxd_24_8 RowInc2 = (AX - CX);
+
+	__m128i Inc0V = _mm_set1_epi32(4 * Inc0);
+	__m128i Inc1V = _mm_set1_epi32(4 * Inc1);
+	__m128i Inc2V = _mm_set1_epi32(4 * Inc2);
+
+	__m128i RowInc0V = _mm_set1_epi32(RowInc0);
+	__m128i RowInc1V = _mm_set1_epi32(RowInc1);
+	__m128i RowInc2V = _mm_set1_epi32(RowInc2);
+
+
+	fxd_24_8 PX = MinX;
+	fxd_24_8 PY = MinY;
+
+	__m128i Bias0 = _mm_set1_epi32(fxd_TestTopLeftRule(BX, BY, AX, AY) ? 0 : -FXD_FRAC_MIN);
+	__m128i Bias1 = _mm_set1_epi32(fxd_TestTopLeftRule(CX, CY, BX, BY) ? 0 : -FXD_FRAC_MIN);
+	__m128i Bias2 = _mm_set1_epi32(fxd_TestTopLeftRule(AX, AY, CX, CY) ? 0 : -FXD_FRAC_MIN);
+
+	__m128i W0RowV = _mm_set1_epi32(fxd_TriOrientationS(AX, AY, BX, BY, PX, PY));
+	__m128i W1RowV = _mm_set1_epi32(fxd_TriOrientationS(BX, BY, CX, CY, PX, PY));
+	__m128i W2RowV = _mm_set1_epi32(fxd_TriOrientationS(AX, AY, PX, PY, CX, CY));
+
+	__m128i W0RowBias = _mm_set_epi32(3 * Inc0, 2 * Inc0, Inc0, 0);
+	__m128i W1RowBias = _mm_set_epi32(3 * Inc1, 2 * Inc1, Inc1, 0);
+	__m128i W2RowBias = _mm_set_epi32(3 * Inc2, 2 * Inc2, Inc2, 0);
+
+	W0RowV = _mm_add_epi32(W0RowV, W0RowBias);
+	W1RowV = _mm_add_epi32(W1RowV, W1RowBias);
+	W2RowV = _mm_add_epi32(W2RowV, W2RowBias);
+
+
+
+
+	//Setup Barycentric Interpolation
+	float BaryInc0 = FxdToFloat(Inc0) / FxdToFloat(Area);
+	float BaryInc1 = FxdToFloat(Inc1) / FxdToFloat(Area);
+	float BaryInc2 = FxdToFloat(Inc2) / FxdToFloat(Area);
+
+	float BaryRowInc0 = FxdToFloat(RowInc0) / FxdToFloat(Area);
+	float BaryRowInc1 = FxdToFloat(RowInc1) / FxdToFloat(Area);
+	float BaryRowInc2 = FxdToFloat(RowInc2) / FxdToFloat(Area);
+
+	__m128 BaryRowInc0V = _mm_set_ps1(BaryRowInc0);
+	__m128 BaryRowInc1V = _mm_set_ps1(BaryRowInc1);
+	__m128 BaryRowInc2V = _mm_set_ps1(BaryRowInc2);
+
+	__m128 BaryW0RowV = _mm_div_ps(Fxd4ToFloat(W0RowV), Fxd4ToFloat(_mm_set1_epi32(Area)));
+	__m128 BaryW1RowV = _mm_div_ps(Fxd4ToFloat(W1RowV), Fxd4ToFloat(_mm_set1_epi32(Area)));
+	__m128 BaryW2RowV = _mm_div_ps(Fxd4ToFloat(W2RowV), Fxd4ToFloat(_mm_set1_epi32(Area)));
+
+	__m128 BaryInc0V = _mm_set_ps1(4.0f * BaryInc0);
+	__m128 BaryInc1V = _mm_set_ps1(4.0f * BaryInc1);
+	__m128 BaryInc2V = _mm_set_ps1(4.0f * BaryInc2);
+
+
+
+	__m128 BaryARowV, BaryBRowV, BaryCRowV;
+	memcpy(&BaryARowV, &BaryW1RowV, sizeof(BaryARowV));
+	memcpy(&BaryBRowV, &BaryW2RowV, sizeof(BaryBRowV));
+	memcpy(&BaryCRowV, &BaryW0RowV, sizeof(BaryCRowV));
+
+	__m128 BaryAIncV, BaryBIncV, BaryCIncV;
+	memcpy(&BaryAIncV, &BaryInc1V, sizeof(BaryAIncV));
+	memcpy(&BaryBIncV, &BaryInc2V, sizeof(BaryBIncV));
+	memcpy(&BaryCIncV, &BaryInc0V, sizeof(BaryCIncV));
+
+	__m128 BaryARowIncV, BaryBRowIncV, BaryCRowIncV;
+	memcpy(&BaryARowIncV, &BaryRowInc1V, sizeof(BaryARowIncV));
+	memcpy(&BaryBRowIncV, &BaryRowInc2V, sizeof(BaryBRowIncV));
+	memcpy(&BaryCRowIncV, &BaryRowInc0V, sizeof(BaryCRowIncV));
+
+
+
+
+	//Add Top Left Rule Bias after Attribute Setup for correct attribute interpolation
+	W0RowV = _mm_add_epi32(W0RowV, Bias0);
+	W1RowV = _mm_add_epi32(W1RowV, Bias1);
+	W2RowV = _mm_add_epi32(W2RowV, Bias2);
+
+	RGBA *Row = (Target->Data + FxdToIntF(PY) * Target->Width + FxdToIntF(PX));
+	float *DepthRow = (DepthBuffer->Data + FxdToIntF(PY) * DepthBuffer->Width + FxdToIntF(PX));
+
+	fxd_24_8 ModuloMask = ~(4 * FXD_ONE - 1);
+	for(fxd_24_8 Y = MinY; Y <= MaxY; Y += FXD_ONE){
+		__m128i W0V = W0RowV;
+		__m128i W1V = W1RowV;
+		__m128i W2V = W2RowV;
+
+		__m128 BaryAV;
+		__m128 BaryBV;
+		__m128 BaryCV;
+
+		memcpy(&BaryAV, &BaryARowV, sizeof(BaryAV));
+		memcpy(&BaryBV, &BaryBRowV, sizeof(BaryBV));
+		memcpy(&BaryCV, &BaryCRowV, sizeof(BaryCV));
+
+
+		RGBA *Pixels = Row;
+		float *Depths = DepthRow;
+		fxd_24_8 X = MinX;
+		for(; X < (((MaxX - MinX) & ModuloMask) + MinX); X += 4 * FXD_ONE){
+
+			__m128 zA = _mm_mul_ps(BaryAV, AWV);
+			__m128 zB = _mm_mul_ps(BaryBV, BWV);
+			__m128 zC = _mm_mul_ps(BaryCV, CWV);
+
+			__m128 z = _mm_div_ps(_mm_set_ps1(1.0f), _mm_add_ps(zA, _mm_add_ps(zB, zC)));
+
+			__m128 NewDepthAV = _mm_mul_ps(_mm_mul_ps(AZV, AWV), _mm_mul_ps(BaryAV, z));
+			__m128 NewDepthBV = _mm_mul_ps(_mm_mul_ps(BZV, BWV), _mm_mul_ps(BaryBV, z));
+			__m128 NewDepthCV = _mm_mul_ps(_mm_mul_ps(CZV, CWV), _mm_mul_ps(BaryCV, z));
+			__m128 NewDepthV = _mm_add_ps(NewDepthAV, _mm_add_ps(NewDepthBV, NewDepthCV));
+
+			__m128 ColorRAV = _mm_mul_ps(_mm_mul_ps(AttrAV[0], AWV), _mm_mul_ps(BaryAV, z));
+			__m128 ColorRBV = _mm_mul_ps(_mm_mul_ps(AttrBV[0], BWV), _mm_mul_ps(BaryBV, z));
+			__m128 ColorRCV = _mm_mul_ps(_mm_mul_ps(AttrCV[0], CWV), _mm_mul_ps(BaryCV, z));
+			__m128 ColorRV = _mm_add_ps(ColorRAV, _mm_add_ps(ColorRBV, ColorRCV));
+
+			__m128 ColorGAV = _mm_mul_ps(_mm_mul_ps(AttrAV[1], AWV), _mm_mul_ps(BaryAV, z));
+			__m128 ColorGBV = _mm_mul_ps(_mm_mul_ps(AttrBV[1], BWV), _mm_mul_ps(BaryBV, z));
+			__m128 ColorGCV = _mm_mul_ps(_mm_mul_ps(AttrCV[1], CWV), _mm_mul_ps(BaryCV, z));
+			__m128 ColorGV = _mm_add_ps(ColorGAV, _mm_add_ps(ColorGBV, ColorGCV));
+
+			__m128 ColorBAV = _mm_mul_ps(_mm_mul_ps(AttrAV[2], AWV), _mm_mul_ps(BaryAV, z));
+			__m128 ColorBBV = _mm_mul_ps(_mm_mul_ps(AttrBV[2], BWV), _mm_mul_ps(BaryBV, z));
+			__m128 ColorBCV = _mm_mul_ps(_mm_mul_ps(AttrCV[2], CWV), _mm_mul_ps(BaryCV, z));
+			__m128 ColorBV = _mm_add_ps(ColorBAV, _mm_add_ps(ColorBBV, ColorBCV));
+
+			__m128 ColorAAV = _mm_mul_ps(_mm_mul_ps(AttrAV[3], AWV), _mm_mul_ps(BaryAV, z));
+			__m128 ColorABV = _mm_mul_ps(_mm_mul_ps(AttrBV[3], BWV), _mm_mul_ps(BaryBV, z));
+			__m128 ColorACV = _mm_mul_ps(_mm_mul_ps(AttrCV[3], CWV), _mm_mul_ps(BaryCV, z));
+			__m128 ColorAV = _mm_add_ps(ColorAAV, _mm_add_ps(ColorABV, ColorACV));
+
+			RGBA NewColors[4];
+			NewColors[0].sse = ColorRV;
+			NewColors[1].sse = ColorGV;
+			NewColors[2].sse = ColorBV;
+			NewColors[3].sse = ColorAV;
+			_MM_TRANSPOSE4_PS(NewColors[0].sse, NewColors[1].sse, NewColors[2].sse, NewColors[3].sse);
+
+
+			__m128 DepthV = _mm_loadu_ps(Depths);
+			__m128 DepthMaskGt = _mm_cmpgt_ps(NewDepthV, DepthV);
+			DepthMaskGt = _mm_xor_ps(DepthMaskGt, _mm_castsi128_ps(_mm_set1_epi32(0xffffffff)));
+
+
+
+			__m128i PixelCoverageMask = _mm_or_si128(W0V, W1V);
+			PixelCoverageMask = _mm_or_si128(W2V, PixelCoverageMask);
+			__m128i PixelCoverageMaskLt = _mm_cmplt_epi32(PixelCoverageMask, _mm_setzero_si128());
+			__m128i Mask = _mm_andnot_si128(PixelCoverageMaskLt, _mm_castps_si128(DepthMaskGt));
+
+
+			__m128i MaskArray[4];
+			MaskArray[0] = _mm_set1_epi32(_mm_extract_epi32(Mask, 0));
+			MaskArray[1] = _mm_set1_epi32(_mm_extract_epi32(Mask, 1));
+			MaskArray[2] = _mm_set1_epi32(_mm_extract_epi32(Mask, 2));
+			MaskArray[3] = _mm_set1_epi32(_mm_extract_epi32(Mask, 3));
+
+			RGBA ResultColors[4];
+
+			ResultColors[0].sse = _mm_blendv_ps(Pixels[0].sse, NewColors[0].sse, _mm_castsi128_ps(MaskArray[0]));
+			ResultColors[1].sse = _mm_blendv_ps(Pixels[1].sse, NewColors[1].sse, _mm_castsi128_ps(MaskArray[1]));
+			ResultColors[2].sse = _mm_blendv_ps(Pixels[2].sse, NewColors[2].sse, _mm_castsi128_ps(MaskArray[2]));
+			ResultColors[3].sse = _mm_blendv_ps(Pixels[3].sse, NewColors[3].sse, _mm_castsi128_ps(MaskArray[3]));
+			Pixels[0].sse = ResultColors[0].sse;
+			Pixels[1].sse = ResultColors[1].sse;
+			Pixels[2].sse = ResultColors[2].sse;
+			Pixels[3].sse = ResultColors[3].sse;
+
+
+			__m128 TmpDepth = _mm_blendv_ps(DepthV, NewDepthV, _mm_castsi128_ps(Mask));
+			_mm_storeu_ps(Depths, TmpDepth);
+
+
+			W0V = _mm_add_epi32(Inc0V, W0V);
+			W1V = _mm_add_epi32(Inc1V, W1V);
+			W2V = _mm_add_epi32(Inc2V, W2V);
+
+			BaryAV = _mm_add_ps(BaryAV, BaryAIncV);
+			BaryBV = _mm_add_ps(BaryBV, BaryBIncV);
+			BaryCV = _mm_add_ps(BaryCV, BaryCIncV);
+
+
+			Pixels += 4;
+			Depths += 4;
+		}
+
+
+		fxd_24_8 W0 = _mm_cvtsi128_si32(W0V);
+		fxd_24_8 W1 = _mm_cvtsi128_si32(W1V);
+		fxd_24_8 W2 = _mm_cvtsi128_si32(W2V);
+
+		float BaryA, BaryB, BaryC;
+		BaryA = _mm_cvtss_f32(BaryAV);
+		BaryB = _mm_cvtss_f32(BaryBV);
+		BaryC = _mm_cvtss_f32(BaryCV);
+
+
+		float BaryAInc, BaryBInc, BaryCInc;
+		BaryAInc = _mm_cvtss_f32(BaryAIncV) / 4.0f;
+		BaryBInc = _mm_cvtss_f32(BaryBIncV) / 4.0f;
+		BaryCInc = _mm_cvtss_f32(BaryCIncV) / 4.0f;
+
+		unsigned *Pixel = (unsigned *)Pixels;
+		while(X <= MaxX){
+
+			float z = 1.0f / (BaryA * AW + BaryB * BW + BaryC * CW);
+			float NewDepth = BaryA * AZ * AW * z + BaryB * BZ * BW * z + BaryC * CZ * CW * z;
+			float fColor[4] = {0};
+			fColor[0] = (AttrA[0] * AW) * BaryA * z + (AttrB[0] * BW) * BaryB * z + (AttrC[0] * CW) * BaryC * z;
+			fColor[1] = (AttrA[1] * AW) * BaryA * z + (AttrB[1] * BW) * BaryB * z + (AttrC[1] * CW) * BaryC * z;
+			fColor[2] = (AttrA[2] * AW) * BaryA * z + (AttrB[2] * BW) * BaryB * z + (AttrC[2] * CW) * BaryC * z;
+			fColor[3] = (AttrA[3] * AW) * BaryA * z + (AttrB[3] * BW) * BaryB * z + (AttrC[3] * CW) * BaryC * z;
+			unsigned AttrColor = Float4ToARGB(fColor);
+
+
+			unsigned TmpPixel = *Pixel;
+			float Depth = *Depths;
+			TmpPixel = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? AttrColor : TmpPixel;
+			Depth = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? NewDepth : Depth;
+			*Pixel = TmpPixel;
+			*Depths = Depth;
+
+			W0 += Inc0;
+			W1 += Inc1;
+			W2 += Inc2;
+			BaryA += BaryAInc;
+			BaryB += BaryBInc;
+			BaryC += BaryCInc;
+
+			X += FXD_ONE;
+			Depths++;
+			Pixel++;
+		}
+
+		Row += Target->Width;
+		DepthRow += DepthBuffer->Width;
+		W0RowV = _mm_add_epi32(RowInc0V, W0RowV);
+		W1RowV = _mm_add_epi32(RowInc1V, W1RowV);
+		W2RowV = _mm_add_epi32(RowInc2V, W2RowV);
+
+		BaryARowV = _mm_add_ps(BaryARowV, BaryARowIncV);
+		BaryBRowV = _mm_add_ps(BaryBRowV, BaryBRowIncV);
+		BaryCRowV = _mm_add_ps(BaryCRowV, BaryCRowIncV);
+	}
+}
+
 #endif
