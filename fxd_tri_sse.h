@@ -340,11 +340,11 @@ internal void fxd_RasterizeTriSSE(IScreenBuffer *Buffer,
 }
 
 
-internal void fxd_RasterizeTriSSE2(IScreenBuffer *Buffer,
+internal void fxd_RasterizeTriSSE2(struct RenderTarget *Target,
 	fxd_24_8 _AX, fxd_24_8 _AY, fxd_24_8 _AZ, fxd_24_8 _AW, float *_AttrA,
 	fxd_24_8 _BX, fxd_24_8 _BY, fxd_24_8 _BZ, fxd_24_8 _BW, float *_AttrB,
 	fxd_24_8 _CX, fxd_24_8 _CY, fxd_24_8 _CZ, fxd_24_8 _CW, float *_AttrC,
-	float *DepthBuffer, int DepthWidth, int DepthHeight
+	struct DepthBuffer *DepthBuffer
 ){
 	//Based on https://fgiesen.wordpress.com/2013/02/08/triangle-rasterization-in-practice/
 	//Input is Y-Down Counter-Clockwise tri. But the math is for Y-Up coordinate systems
@@ -401,11 +401,11 @@ internal void fxd_RasterizeTriSSE2(IScreenBuffer *Buffer,
 	if(MinY < FXD_HALF){
 		MinY = FXD_HALF;
 	}
-	if(MaxX >= IntToFxd(Buffer->Width) - FXD_HALF){
-		MaxX = IntToFxd(Buffer->Width) - FXD_HALF;
+	if(MaxX >= IntToFxd(Target->Width) - FXD_HALF){
+		MaxX = IntToFxd(Target->Width) - FXD_HALF;
 	}
-	if(MaxY >= IntToFxd(Buffer->Height) - FXD_HALF){
-		MaxY = IntToFxd(Buffer->Height) - FXD_HALF;
+	if(MaxY >= IntToFxd(Target->Height) - FXD_HALF){
+		MaxY = IntToFxd(Target->Height) - FXD_HALF;
 	}
 	//Setup Position Interpolation
 	fxd_24_8 Inc0 = (AY - BY);
@@ -493,8 +493,8 @@ internal void fxd_RasterizeTriSSE2(IScreenBuffer *Buffer,
 	W1RowV = _mm_add_epi32(W1RowV, Bias1);
 	W2RowV = _mm_add_epi32(W2RowV, Bias2);
 
-	unsigned *Row = (Buffer->Data + FxdToIntF(PY) * Buffer->Width + FxdToIntF(PX));
-	float *DepthRow = (DepthBuffer + FxdToIntF(PY) * DepthWidth + FxdToIntF(PX));
+	unsigned *Row = (Target->Data + FxdToIntF(PY) * Target->Width + FxdToIntF(PX));
+	float *DepthRow = (DepthBuffer->Data + FxdToIntF(PY) * DepthBuffer->Width + FxdToIntF(PX));
 
 	fxd_24_8 ModuloMask = ~(4 * FXD_ONE - 1);
 	for(fxd_24_8 Y = MinY; Y <= MaxY; Y += FXD_ONE){
@@ -638,8 +638,8 @@ internal void fxd_RasterizeTriSSE2(IScreenBuffer *Buffer,
 			Pixel++;
 		}
 
-		Row += Buffer->Width;
-		DepthRow += DepthWidth;
+		Row += Target->Width;
+		DepthRow += DepthBuffer->Width;
 		W0RowV = _mm_add_epi32(RowInc0V, W0RowV);
 		W1RowV = _mm_add_epi32(RowInc1V, W1RowV);
 		W2RowV = _mm_add_epi32(RowInc2V, W2RowV);

@@ -6,49 +6,50 @@
 
 
 
-internal void SetBackgroundColor(IScreenBuffer *Buffer, unsigned BackgroundColor){
-	unsigned *Pixels = Buffer->Data;
-	for(int i = 0; i < (Buffer->Width * Buffer->Height); i++){
+internal void SetBackgroundColor(struct RenderTarget *Target, unsigned BackgroundColor){
+	unsigned *Pixels = Target->Data;
+	for(int i = 0; i < (Target->Width * Target->Height); i++){
 		*Pixels = BackgroundColor;
 		Pixels++;
 	}
 }
 
-internal void SetBackgroundColorSSE(IScreenBuffer *Buffer, unsigned BackgroundColor){
-	__m128i *PixelsV = (__m128i *)Buffer->Data;
+internal void SetBackgroundColorSSE(struct RenderTarget *Target, unsigned BackgroundColor){
+	__m128i *PixelsV = (__m128i *)Target->Data;
 	__m128i BackgroundColorV = _mm_set1_epi32(BackgroundColor);
 
-	int IterationCount = (Buffer->Width * Buffer->Height);
+	int IterationCount = (Target->Width * Target->Height);
 	int i = 0;
 	for(; i < (IterationCount & ~3); i += 4){
 		memcpy(PixelsV, &BackgroundColorV, sizeof(BackgroundColorV));
 		PixelsV++;
 	}
-	unsigned *Pixels = Buffer->Data;
+	unsigned *Pixels = Target->Data;
 	while(i < IterationCount){
 		*Pixels = BackgroundColor;
 		i++;
 	}
 }
 
-internal void SetBackgroundColorAVX(IScreenBuffer *Buffer, unsigned BackgroundColor){
-	__m256i *PixelsV = (__m256i *)Buffer->Data;
-	__m256i BackgroundColorV = _mm256_set1_epi32(BackgroundColor);
+internal void SetBackgroundColorAVX(struct RenderTarget *Target, struct RGBA BackgroundColor){
+	__m256i *PixelsV = (__m256i *)Target->Data;
 
-	int IterationCount = (Buffer->Width * Buffer->Height);
+	__m256i BackgroundColorV = _mm256_set1_epi32(Float4ToARGB(BackgroundColor.arr));
+
+	int IterationCount = (Target->Width * Target->Height);
 	int i = 0;
 	for(; i < (IterationCount & ~7); i += 8){
 		memcpy(PixelsV, &BackgroundColorV, sizeof(BackgroundColorV));
 		PixelsV++;
 	}
-	unsigned *Pixels = Buffer->Data;
+	unsigned *Pixels = Target->Data;
 	while(i < IterationCount){
-		*Pixels = BackgroundColor;
+		*Pixels = Float4ToARGB(BackgroundColor.arr);
 		i++;
 	}
 }
 
-internal void fxd_RasterizeRectangle(IScreenBuffer *Buffer,
+internal void fxd_RasterizeRectangle(struct RenderTarget *Target,
 	fxd_24_8 Left, fxd_24_8 Top,
 	fxd_24_8 Right, fxd_24_8 Bottom,
 	unsigned Color){
@@ -63,36 +64,26 @@ internal void fxd_RasterizeRectangle(IScreenBuffer *Buffer,
 	if(MinY < FXD_HALF){
 		MinY = FXD_HALF;
 	}
-	if(MaxX >= IntToFxd(Buffer->Width)){
-		MaxX = IntToFxd(Buffer->Width);
+	if(MaxX >= IntToFxd(Target->Width)){
+		MaxX = IntToFxd(Target->Width);
 	}
-	if(MaxY >= IntToFxd(Buffer->Height)){
-		MaxY = IntToFxd(Buffer->Height);
+	if(MaxY >= IntToFxd(Target->Height)){
+		MaxY = IntToFxd(Target->Height);
 	}
-	unsigned *Row = Buffer->Data + FxdToIntF(MinY) * Buffer->Width + FxdToIntR(MinX);
+	unsigned *Row = Target->Data + FxdToIntF(MinY) * Target->Width + FxdToIntR(MinX);
 	for(fxd_24_8 Y = MinY; Y < MaxY; Y += FXD_ONE){
 		unsigned *Pixels = Row;
 		for(fxd_24_8 X = MinX; X < MaxX; X += FXD_ONE){
 			*Pixels = Color;
 			Pixels++;
 		}
-		Row += Buffer->Width;
+		Row += Target->Width;
 	}
 }
 
 
 
 
-/*internal void fxd_DrawQuad(IScreenBuffer *Buffer,
-	fxd_24_8 X1, fxd_24_8 Y1, fxd_24_8 Z1, float *Attr1,
-	fxd_24_8 X2, fxd_24_8 Y2, fxd_24_8 Z2, float *Attr2,
-	fxd_24_8 X3, fxd_24_8 Y3, fxd_24_8 Z3, float *Attr3,
-	fxd_24_8 X4, fxd_24_8 Y4, fxd_24_8 Z4, float *Attr4
-){
-	//Diagonal is 2-4
-	fxd_RasterizeTri(Buffer, X1, Y1, Z1, Attr1, X2, Y2, Z2,Attr2, X4, Y4, Z4, Attr4);
-	fxd_RasterizeTri(Buffer, X3, Y3, Z3, Attr3, X4, Y4, Z4,Attr4, X2, Y2, Z2, Attr2);
-}*/
 
 internal void fxd_DrawQuadSSE(IScreenBuffer *Buffer,
 	fxd_24_8 X1, fxd_24_8 Y1, float *Attr1,
@@ -105,41 +96,41 @@ internal void fxd_DrawQuadSSE(IScreenBuffer *Buffer,
 	fxd_RasterizeTriSSE(Buffer, X2, Y2, Attr2, X3, Y3, Attr3, X4, Y4, Attr4);
 }
 
-internal void fxd_DrawQuadAVX(IScreenBuffer *Buffer,
+internal void fxd_DrawQuadAVX(struct RenderTarget *Target,
 	fxd_24_8 X1, fxd_24_8 Y1, float *Attr1,
 	fxd_24_8 X2, fxd_24_8 Y2, float *Attr2,
 	fxd_24_8 X3, fxd_24_8 Y3, float *Attr3,
 	fxd_24_8 X4, fxd_24_8 Y4, float *Attr4
 ){
 	//Diagonal is 2-4
-	fxd_RasterizeTriAVX(Buffer, X1, Y1, Attr1, X2, Y2, Attr2, X4, Y4, Attr4);
-	fxd_RasterizeTriAVX(Buffer, X2, Y2, Attr2, X3, Y3, Attr3, X4, Y4, Attr4);
+	fxd_RasterizeTriAVX(Target, X1, Y1, Attr1, X2, Y2, Attr2, X4, Y4, Attr4);
+	fxd_RasterizeTriAVX(Target, X2, Y2, Attr2, X3, Y3, Attr3, X4, Y4, Attr4);
 }
 
 
 
-internal void fxd_DrawQuadOutline(IScreenBuffer *Buffer,
+internal void fxd_DrawQuadOutline(struct RenderTarget *Target,
 	fxd_24_8 X1, fxd_24_8 Y1,
 	fxd_24_8 X2, fxd_24_8 Y2,
 	fxd_24_8 X3, fxd_24_8 Y3,
 	fxd_24_8 X4, fxd_24_8 Y4,
 	unsigned Color){
 	//Diagonal is 2-4
-	fxd_BresenhamLine2(Buffer, X1, Y1, X2, Y2, Color);
-	fxd_BresenhamLine2(Buffer, X2, Y2, X3, Y3, Color);
-	fxd_BresenhamLine2(Buffer, X3, Y3, X4, Y4, Color);
-	fxd_BresenhamLine2(Buffer, X4, Y4, X1, Y1, Color);
+	fxd_BresenhamLine2(Target, X1, Y1, X2, Y2, Color);
+	fxd_BresenhamLine2(Target, X2, Y2, X3, Y3, Color);
+	fxd_BresenhamLine2(Target, X3, Y3, X4, Y4, Color);
+	fxd_BresenhamLine2(Target, X4, Y4, X1, Y1, Color);
 }
 
 
-internal void RasterizeTriOutline(IScreenBuffer *Buffer,
+internal void RasterizeTriOutline(struct RenderTarget *Target,
 	int AX, int AY,
 	int BX, int BY,
 	int CX, int CY,
 	unsigned Color){
-	BresenhamLine2(Buffer, AX, AY, BX, BY, Color);
-	BresenhamLine2(Buffer, BX, BY, CX, CY, Color);
-	BresenhamLine2(Buffer, CX, CY, AX, AY, Color);
+	BresenhamLine2(Target, AX, AY, BX, BY, Color);
+	BresenhamLine2(Target, BX, BY, CX, CY, Color);
+	BresenhamLine2(Target, CX, CY, AX, AY, Color);
 }
 
 internal void RasterizePoint(IScreenBuffer *Buffer,
@@ -150,23 +141,23 @@ internal void RasterizePoint(IScreenBuffer *Buffer,
 	}
 }
 
-internal void fxd_RasterizePoint(IScreenBuffer *Buffer,
+internal void fxd_RasterizePoint(struct RenderTarget *Target,
 	fxd_24_8 _X, fxd_24_8 _Y, float *Attr){
 	fxd_24_8 X = FxdToIntF(_X - FXD_FRAC_MIN);
 	fxd_24_8 Y = FxdToIntF(_Y - FXD_FRAC_MIN);
-	if(X >= 0 && X <= Buffer->Width && Y >= 0 && Y <= Buffer->Height){
-		*(Buffer->Data + Y * Buffer->Width + X) = Float4ToARGB(Attr);
+	if(X >= 0 && X <= Target->Width && Y >= 0 && Y <= Target->Height){
+		*(Target->Data + Y * Target->Width + X) = Float4ToARGB(Attr);
 	}
 }
 
 
 
-internal void fxd_RasterizePoint2(IScreenBuffer *Buffer,
+internal void fxd_RasterizePoint2(struct RenderTarget *Target,
 	fxd_24_8 X, fxd_24_8 Y, float *Attr){
 	fxd_24_8 TmpX = fxd_Floor(X - FXD_FRAC_MIN) + FXD_HALF;
 	fxd_24_8 TmpY = fxd_Floor(Y - FXD_FRAC_MIN) + FXD_HALF;
-	if(TmpX >= 0 && TmpX <= (IntToFxd(Buffer->Width) - FXD_HALF) && TmpY >= 0 && TmpY <= (IntToFxd(Buffer->Height) - FXD_HALF)){
-		fxd_SetPixel(Buffer, TmpX, TmpY, Float4ToARGB(Attr));
+	if(TmpX >= 0 && TmpX <= (IntToFxd(Target->Width) - FXD_HALF) && TmpY >= 0 && TmpY <= (IntToFxd(Target->Height) - FXD_HALF)){
+		fxd_SetPixel(Target, TmpX, TmpY, Float4ToARGB(Attr));
 	}
 }
 
@@ -254,7 +245,7 @@ internal void NaiveRasterizeCubicBezierCurve(IScreenBuffer *Buffer,
 	}
 }
 
-internal void fxd_TriHalfPlanes(IScreenBuffer *Buffer,
+internal void fxd_TriHalfPlanes(struct RenderTarget *Target,
 	fxd_24_8 AX, fxd_24_8 AY,
 	fxd_24_8 BX, fxd_24_8 BY,
 	fxd_24_8 CX, fxd_24_8 CY){
@@ -285,11 +276,11 @@ internal void fxd_TriHalfPlanes(IScreenBuffer *Buffer,
 	if(MinY < FXD_HALF){
 		MinY = FXD_HALF;
 	}
-	if(MaxX >= IntToFxd(Buffer->Width) - FXD_HALF){
-		MaxX = IntToFxd(Buffer->Width) - FXD_HALF;
+	if(MaxX >= IntToFxd(Target->Width) - FXD_HALF){
+		MaxX = IntToFxd(Target->Width) - FXD_HALF;
 	}
-	if(MaxY >= IntToFxd(Buffer->Height) - FXD_HALF){
-		MaxY = IntToFxd(Buffer->Height) - FXD_HALF;
+	if(MaxY >= IntToFxd(Target->Height) - FXD_HALF){
+		MaxY = IntToFxd(Target->Height) - FXD_HALF;
 	}
 	fxd_24_8 Inc0 = (AY - BY);
 	fxd_24_8 Inc1 = (BY - CY);
@@ -318,21 +309,21 @@ internal void fxd_TriHalfPlanes(IScreenBuffer *Buffer,
 		for(fxd_24_8 X = MinX; X <= MaxX; X += FXD_ONE){
 			//process Y-Down Counter-Clockwise tri as Y-Up clockwise triangle
 			if((W0 | W1 | W2) >= 0){
-				fxd_SetPixel(Buffer, X, Y, 0xff969696);
+				fxd_SetPixel(Target, X, Y, 0xff969696);
 			} else if((W0 | W1 | (~W2 + 1)) >= 0){
-				fxd_SetPixel(Buffer, X, Y, 0xffD164FC);
+				fxd_SetPixel(Target, X, Y, 0xffD164FC);
 			} else if((W0 | (~W1 + 1) | W2) >= 0){
-				fxd_SetPixel(Buffer, X, Y, 0xff6575FC);
+				fxd_SetPixel(Target, X, Y, 0xff6575FC);
 			} else if(((~W0 + 1) | W1 | W2) >= 0){
-				fxd_SetPixel(Buffer, X, Y, 0xff65FCAC);
+				fxd_SetPixel(Target, X, Y, 0xff65FCAC);
 			} else if(((~W0 + 1) | (~W1 + 1) | W2) >= 0){
-				fxd_SetPixel(Buffer, X, Y, 0xfffbfc65);
+				fxd_SetPixel(Target, X, Y, 0xfffbfc65);
 			} else if(((~W0 + 1) | W1 | (~W2 + 1)) >= 0){
-				fxd_SetPixel(Buffer, X, Y, 0xffFC8965);
+				fxd_SetPixel(Target, X, Y, 0xffFC8965);
 			} else if((W0 | (~W1 + 1) | (~W2 + 1)) >= 0){
-				fxd_SetPixel(Buffer, X, Y, 0xff36F533);
+				fxd_SetPixel(Target, X, Y, 0xff36F533);
 			} else if(((~W0 + 1) | (~W1 + 1) | (~W2 + 1)) >= 0){
-				fxd_SetPixel(Buffer, X, Y, 0xffF63434);
+				fxd_SetPixel(Target, X, Y, 0xffF63434);
 			}
 			W0 += Inc0;
 			W1 += Inc1;

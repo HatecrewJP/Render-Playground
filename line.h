@@ -95,13 +95,13 @@ internal void BresenhamLine(IScreenBuffer *Buffer,
 	}
 }
 
-internal void BresenhamLine2(IScreenBuffer *Buffer,
+internal void BresenhamLine2(struct RenderTarget *Target,
 	int SX, int SY, //Line Start
 	int EX, int EY, //Line End
 	unsigned Color)
 {
 	//Sets the end Pixel
-	Assert(Buffer);
+	Assert(Target);
 	int SlopeX = EX - SX;
 	int SlopeY = EY - SY;
 	unsigned *Pixels;
@@ -122,8 +122,8 @@ internal void BresenhamLine2(IScreenBuffer *Buffer,
 		int dInc2 = 2 * (dY - dX);
 		int D = (2 * dY) - dX;
 
-		Pixels = Buffer->Data + Buffer->Width * SY + SX;
-		int Pitch = Buffer->Width * YInc;
+		Pixels = Target->Data + Target->Width * SY + SX;
+		int Pitch = Target->Width * YInc;
 		int IterationCount = dX;
 		for(int i = 0; i <= IterationCount; i++){
 			*Pixels = Color;
@@ -144,8 +144,8 @@ internal void BresenhamLine2(IScreenBuffer *Buffer,
 		int dInc2 = 2 * (dY - dX);
 		int D = dY - (2 * dX);
 
-		Pixels = Buffer->Data + Buffer->Width * SY + SX;
-		int Pitch = Buffer->Width;
+		Pixels = Target->Data + Target->Width * SY + SX;
+		int Pitch = Target->Width;
 		int IterationCount = dY;
 		for(int i = 0; i <= IterationCount; i++){
 			*Pixels = Color;
@@ -155,12 +155,12 @@ internal void BresenhamLine2(IScreenBuffer *Buffer,
 	}
 }
 
-internal void fxd_BresenhamLine(IScreenBuffer *Buffer,
+internal void fxd_BresenhamLine(struct RenderTarget *Target,
 	fxd_24_8 SX, fxd_24_8 SY, //Line Start
 	fxd_24_8 EX, fxd_24_8 EY, //Line End
 	unsigned Color)
 {
-	Assert(Buffer);
+	Assert(Target);
 	fxd_24_8 SlopeX = EX - SX;
 	fxd_24_8 SlopeY = EY - SY;
 
@@ -180,12 +180,12 @@ internal void fxd_BresenhamLine(IScreenBuffer *Buffer,
 		fxd_24_8 D = (2 * dY) - dX;
 
 		int IterationCount = FxdToIntF(dX);
-		unsigned *Pixels = Buffer->Data + Buffer->Width * FxdToIntF(SY) + FxdToIntF(SX);
-		int Pitch = Buffer->Width * YInc;
+		unsigned *Pixels = Target->Data + Target->Width * FxdToIntF(SY) + FxdToIntF(SX);
+		int Pitch = Target->Width * YInc;
 		int inc = 0;
 
 		for(int i = 0; i < IterationCount; i++){
-			if(Pixels >= Buffer->Data && Pixels <= (Buffer->Data + (Buffer->Width * Buffer->Height))){
+			if(Pixels >= Target->Data && Pixels <= (Target->Data + (Target->Width * Target->Height))){
 				*Pixels = Color;
 			}
 			Pixels += (D > 0) ? (XInc + Pitch) : XInc;
@@ -206,11 +206,11 @@ internal void fxd_BresenhamLine(IScreenBuffer *Buffer,
 		fxd_24_8 D = dY - (2 * dX);
 
 		int IterationCount = FxdToIntF(dY);
-		unsigned *Pixels = Buffer->Data + Buffer->Width * FxdToIntF(SY) + FxdToIntF(SX);
-		int Pitch = Buffer->Width * YInc;
+		unsigned *Pixels = Target->Data + Target->Width * FxdToIntF(SY) + FxdToIntF(SX);
+		int Pitch = Target->Width * YInc;
 		int inc = 0;
 		for(int i = 0; i < IterationCount; i++){
-			if(Pixels >= Buffer->Data && Pixels <= (Buffer->Data + (Buffer->Width * Buffer->Height))){
+			if(Pixels >= Target->Data && Pixels <= (Target->Data + (Target->Width * Target->Height))){
 				*Pixels = Color;
 			}
 			Pixels += (D < 0) ? (XInc + Pitch): Pitch;
@@ -219,13 +219,13 @@ internal void fxd_BresenhamLine(IScreenBuffer *Buffer,
 	}
 }
 
-internal void fxd_BresenhamLine2(IScreenBuffer *Buffer,
+internal void fxd_BresenhamLine2(struct RenderTarget *Target,
 	fxd_24_8 SX, fxd_24_8 SY, //Line Start
 	fxd_24_8 EX, fxd_24_8 EY, //Line End
 	unsigned Color)
 {
 	//Sets the end Pixel
-	Assert(Buffer);
+	Assert(Target);
 	fxd_24_8 SlopeX = EX - SX;
 	fxd_24_8 SlopeY = EY - SY;
 
@@ -245,12 +245,12 @@ internal void fxd_BresenhamLine2(IScreenBuffer *Buffer,
 		fxd_24_8 D = (2 * dY) - dX;
 
 		int IterationCount = FxdToIntF(dX);
-		unsigned *Pixels = Buffer->Data + Buffer->Width * FxdToIntF(SY) + FxdToIntF(SX);
-		int Pitch = Buffer->Width * YInc;
+		unsigned *Pixels = Target->Data + Target->Width * FxdToIntF(SY) + FxdToIntF(SX);
+		int Pitch = Target->Width * YInc;
 		int inc = 0;
 
 		for(int i = 0; i <= IterationCount; i++){
-			if(Pixels >= Buffer->Data && Pixels <= (Buffer->Data + (Buffer->Width * Buffer->Height))){
+			if(Pixels >= Target->Data && Pixels <= (Target->Data + (Target->Width * Target->Height))){
 				*Pixels = Color;
 			}
 			Pixels += (D > 0) ? (XInc + Pitch) : XInc;
@@ -271,11 +271,11 @@ internal void fxd_BresenhamLine2(IScreenBuffer *Buffer,
 		fxd_24_8 D = dY - (2 * dX);
 
 		int IterationCount = FxdToIntF(dY);
-		unsigned *Pixels = Buffer->Data + Buffer->Width * FxdToIntF(SY) + FxdToIntF(SX);
-		int Pitch = Buffer->Width * YInc;
+		unsigned *Pixels = Target->Data + Target->Width * FxdToIntF(SY) + FxdToIntF(SX);
+		int Pitch = Target->Width * YInc;
 		int inc = 0;
 		for(int i = 0; i <= IterationCount; i++){
-			if(Pixels >= Buffer->Data && Pixels <= (Buffer->Data + (Buffer->Width * Buffer->Height))){
+			if(Pixels >= Target->Data && Pixels <= (Target->Data + (Target->Width * Target->Height))){
 				*Pixels = Color;
 			}
 			Pixels += (D < 0) ? (XInc + Pitch) : Pitch;

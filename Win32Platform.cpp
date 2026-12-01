@@ -286,7 +286,7 @@ int APIENTRY WinMain(HINSTANCE hInst, HINSTANCE hInstPrev, PSTR cmdline, int cmd
 	AppDebugCTX.GetTime = DebugGetTime;
 #endif
 
-	int MemSize = (1 << 28);
+	int MemSize = GiB(1);
 	void *MemBuffer = VirtualAlloc((LPVOID)TiB(2), (SIZE_T)MemSize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 	Assert(MemBuffer);
 
@@ -343,8 +343,9 @@ int APIENTRY WinMain(HINSTANCE hInst, HINSTANCE hInstPrev, PSTR cmdline, int cmd
 		if(NeedsResize){
 			RECT NewRect;
 			GetClientRect(WindowHandle, &NewRect);
-			UINT NewWidth = NewRect.right - NewRect.left;
-			UINT NewHeight = NewRect.bottom - NewRect.top;
+			UINT NewWidth = NewRect.right - NewRect.left +  8 - ((NewRect.right - NewRect.left) & 7);
+
+			UINT NewHeight = NewRect.bottom - NewRect.top + 8 - ((NewRect.bottom - NewRect.top) & 7);
 			Win32ResizeFrameBuffer(&GlobalFrameBuffer, &BackBuffer,NewWidth,NewHeight);
 			NeedsResize = 0;
 		}

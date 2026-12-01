@@ -1,7 +1,7 @@
 #pragma once
 #include "fxd_tri.h"
 #include "memory.h"
-
+#if 0
 
 //Hot loop code gen sucks
 internal void fxd_RasterizeTriAVXD(IScreenBuffer *Buffer,
@@ -1159,3 +1159,212 @@ internal void fxd_RasterizeTri2(IScreenBuffer *Buffer,
 
 
 
+
+internal void fxd_RasterizeTriAVX3(struct IScreenBuffer *Buffer,
+	fxd_24_8 _AX, fxd_24_8 _AY,
+	fxd_24_8 _BX, fxd_24_8 _BY,
+	fxd_24_8 _CX, fxd_24_8 _CY,
+	struct RasterizerOutputAVX *Output
+){
+
+	//Based on https://fgiesen.wordpress.com/2013/02/08/triangle-rasterization-in-practice/
+	//Input is Y-Down Counter-Clockwise tri. But the math is for Y-Up coordinate systems
+	//Change the orientation by swapping the order of the second and third vertex
+	//Then process this as a Y-Up Counter-Clockwise try
+	fxd_24_8 AX = _AX; fxd_24_8 AY = _AY;
+	fxd_24_8 BX = _CX; fxd_24_8 BY = _CY;
+	fxd_24_8 CX = _BX; fxd_24_8 CY = _BY;
+
+
+
+	int Area = fxd_TriOrientationS(AX, AY, BX, BY, CX, CY);
+	// Orientation < 0: Clockwise Orientation
+	// Orientation == 0: Triangle with Area 0
+	if(Area <= 0){
+		return;
+	}
+
+	fxd_24_8 MinX = fxd_Floor(fxd_Min3(AX, BX, CX)) + FXD_HALF;
+	fxd_24_8 MinY = fxd_Floor(fxd_Min3(AY, BY, CY)) + FXD_HALF;
+	fxd_24_8 MaxX = fxd_Floor(fxd_Max3(AX, BX, CX)) + FXD_HALF;
+	fxd_24_8 MaxY = fxd_Floor(fxd_Max3(AY, BY, CY)) + FXD_HALF;
+
+	if(MinX < FXD_HALF){
+		MinX = FXD_HALF;
+	}
+	if(MinY < FXD_HALF){
+		MinY = FXD_HALF;
+	}
+	if(MaxX >= IntToFxd(Buffer->Width) - FXD_HALF){
+		MaxX = IntToFxd(Buffer->Width) - FXD_HALF;
+	}
+	if(MaxY >= IntToFxd(Buffer->Height) - FXD_HALF){
+		MaxY = IntToFxd(Buffer->Height) - FXD_HALF;
+	}
+
+	//Setup Position Interpolation
+	fxd_24_8 Inc0 = (AY - BY);
+	fxd_24_8 Inc1 = (BY - CY);
+	fxd_24_8 Inc2 = (CY - AY);
+
+	fxd_24_8 RowInc0 = (BX - AX);
+	fxd_24_8 RowInc1 = (CX - BX);
+	fxd_24_8 RowInc2 = (AX - CX);
+
+	__m256i Inc0V = _mm256_set1_epi32(8 * Inc0);
+	__m256i Inc1V = _mm256_set1_epi32(8 * Inc1);
+	__m256i Inc2V = _mm256_set1_epi32(8 * Inc2);
+
+	__m256i RowInc0V = _mm256_set1_epi32(RowInc0);
+	__m256i RowInc1V = _mm256_set1_epi32(RowInc1);
+	__m256i RowInc2V = _mm256_set1_epi32(RowInc2);
+
+
+	fxd_24_8 PX = MinX;
+	fxd_24_8 PY = MinY;
+
+	__m256i Bias0 = _mm256_set1_epi32(fxd_TestTopLeftRule(BX, BY, AX, AY) ? 0 : -FXD_FRAC_MIN);
+	__m256i Bias1 = _mm256_set1_epi32(fxd_TestTopLeftRule(CX, CY, BX, BY) ? 0 : -FXD_FRAC_MIN);
+	__m256i Bias2 = _mm256_set1_epi32(fxd_TestTopLeftRule(AX, AY, CX, CY) ? 0 : -FXD_FRAC_MIN);
+
+	__m256i W0RowV = _mm256_set1_epi32(fxd_TriOrientationS(AX, AY, BX, BY, PX, PY));
+	__m256i W1RowV = _mm256_set1_epi32(fxd_TriOrientationS(BX, BY, CX, CY, PX, PY));
+	__m256i W2RowV = _mm256_set1_epi32(fxd_TriOrientationS(AX, AY, PX, PY, CX, CY));
+
+	__m256i W0RowBias = _mm256_set_epi32(7 * Inc0, 6 * Inc0, 5 * Inc0, 4 * Inc0, 3 * Inc0, 2 * Inc0, 1 * Inc0, 0 * Inc0);
+	__m256i W1RowBias = _mm256_set_epi32(7 * Inc1, 6 * Inc1, 5 * Inc1, 4 * Inc1, 3 * Inc1, 2 * Inc1, 1 * Inc1, 0 * Inc1);
+	__m256i W2RowBias = _mm256_set_epi32(7 * Inc2, 6 * Inc2, 5 * Inc2, 4 * Inc2, 3 * Inc2, 2 * Inc2, 1 * Inc2, 0 * Inc2);
+
+	W0RowV = _mm256_add_epi32(W0RowV, W0RowBias);
+	W1RowV = _mm256_add_epi32(W1RowV, W1RowBias);
+	W2RowV = _mm256_add_epi32(W2RowV, W2RowBias);
+
+
+	//Setup Attribute Interpolation
+	float AttrInc0 = FxdToFloat(Inc0) / FxdToFloat(Area);
+	float AttrInc1 = FxdToFloat(Inc1) / FxdToFloat(Area);
+	float AttrInc2 = FxdToFloat(Inc2) / FxdToFloat(Area);
+
+	float AttrRowInc0 = FxdToFloat(RowInc0) / FxdToFloat(Area);
+	float AttrRowInc1 = FxdToFloat(RowInc1) / FxdToFloat(Area);
+	float AttrRowInc2 = FxdToFloat(RowInc2) / FxdToFloat(Area);
+
+	__m256 AttrRowInc0V = _mm256_set1_ps(AttrRowInc0);
+	__m256 AttrRowInc1V = _mm256_set1_ps(AttrRowInc1);
+	__m256 AttrRowInc2V = _mm256_set1_ps(AttrRowInc2);
+
+	__m256 AttrW0RowV = _mm256_div_ps(Fxd8ToFloat(W0RowV), Fxd8ToFloat(_mm256_set1_epi32(Area)));
+	__m256 AttrW1RowV = _mm256_div_ps(Fxd8ToFloat(W1RowV), Fxd8ToFloat(_mm256_set1_epi32(Area)));
+	__m256 AttrW2RowV = _mm256_div_ps(Fxd8ToFloat(W2RowV), Fxd8ToFloat(_mm256_set1_epi32(Area)));
+
+	__m256 AttrInc0V = _mm256_set1_ps(8.0f * AttrInc0);
+	__m256 AttrInc1V = _mm256_set1_ps(8.0f * AttrInc1);
+	__m256 AttrInc2V = _mm256_set1_ps(8.0f * AttrInc2);
+
+
+	//Add Top Left Rule Bias after Attribute Setup for correct attribute interpolation
+	W0RowV = _mm256_add_epi32(W0RowV, Bias0);
+	W1RowV = _mm256_add_epi32(W1RowV, Bias1);
+	W2RowV = _mm256_add_epi32(W2RowV, Bias2);
+
+	unsigned *Row = (Buffer->Data + FxdToIntF(PY) * Buffer->Width + FxdToIntF(PX));
+	struct RasterizerOutputElementAVX *ResultElement = Output->Data;
+	fxd_24_8 ModuloMask = ~(8 * FXD_ONE - 1);
+	int i = 0;
+	for(fxd_24_8 Y = MinY; Y <= MaxY; Y += FXD_ONE){
+		__m256i W0V = W0RowV;
+		__m256i W1V = W1RowV;
+		__m256i W2V = W2RowV;
+
+		__m256 AttrW0V;
+		__m256 AttrW1V;
+		__m256 AttrW2V;
+
+		memcpy(&AttrW0V, &AttrW0RowV, sizeof(AttrW0V));
+		memcpy(&AttrW1V, &AttrW1RowV, sizeof(AttrW1V));
+		memcpy(&AttrW2V, &AttrW2RowV, sizeof(AttrW2V));
+
+
+		__m256i *Pixels = (__m256i *)Row;
+
+		fxd_24_8 X = MinX;
+		int BaseIndex = FxdToIntF(Y) * Buffer->Width + FxdToIntF(PX);
+		__m256i IndexV = _mm256_set_epi32(BaseIndex + 7, BaseIndex + 6, BaseIndex + 5, BaseIndex + 4, BaseIndex + 3, BaseIndex + 2, BaseIndex + 1, BaseIndex + 0);
+		__m256i NegativeMask = _mm256_set1_epi32(0x80000000);
+		for(; X < (((MaxX - MinX) & ModuloMask) + MinX); X += 8 * FXD_ONE){
+			__m256i Mask = _mm256_or_si256(W0V, W1V);
+			Mask = _mm256_or_si256(W2V, Mask);
+			if(!_mm256_testc_si256(Mask, NegativeMask)){
+
+				_mm256_store_si256((__m256i *)ResultElement->Index, IndexV);
+				_mm256_store_ps((float *)&ResultElement->BaryA, AttrW1V);
+				_mm256_store_ps((float *)&ResultElement->BaryB, AttrW2V);
+				_mm256_store_ps((float *)&ResultElement->BaryC, AttrW0V);
+				ResultElement++;
+			}
+
+			IndexV = _mm256_add_epi32(IndexV, _mm256_set1_epi32(8));
+			W0V = _mm256_add_epi32(Inc0V, W0V);
+			W1V = _mm256_add_epi32(Inc1V, W1V);
+			W2V = _mm256_add_epi32(Inc2V, W2V);
+
+			AttrW0V = _mm256_add_ps(AttrInc0V, AttrW0V);
+			AttrW1V = _mm256_add_ps(AttrInc1V, AttrW1V);
+			AttrW2V = _mm256_add_ps(AttrInc2V, AttrW2V);
+		}
+
+		unsigned *Pixel = (unsigned *)Pixels;
+		fxd_24_8 W0 = _mm256_cvtsi256_si32(W0V);
+		fxd_24_8 W1 = _mm256_cvtsi256_si32(W1V);
+		fxd_24_8 W2 = _mm256_cvtsi256_si32(W2V);
+
+		float AttrW0 = _mm256_cvtss_f32(AttrW0V);
+		float AttrW1 = _mm256_cvtss_f32(AttrW1V);
+		float AttrW2 = _mm256_cvtss_f32(AttrW2V);
+
+		float AttrW0Row = _mm256_cvtss_f32(AttrW0RowV);
+		float AttrW1Row = _mm256_cvtss_f32(AttrW1RowV);
+		float AttrW2Row = _mm256_cvtss_f32(AttrW2RowV);
+
+		int Index = FxdToIntF(Y) * Buffer->Width + FxdToIntF(PX);
+
+
+		while(X <= MaxX){
+			if((W0 | W1 | W2) > 0){
+				ResultElement->Index[i] = Index;
+				ResultElement->BaryA[i] = AttrW1;
+				ResultElement->BaryB[i] = AttrW2;
+				ResultElement->BaryC[i] = AttrW0;
+				i++;
+			}
+
+			Index++;
+
+			W0 += Inc0;
+			W1 += Inc1;
+			W2 += Inc2;
+
+			AttrW0 += AttrInc0;
+			AttrW1 += AttrInc1;
+			AttrW2 += AttrInc2;
+			X += FXD_ONE;
+		}
+
+
+		Row += Buffer->Width;
+		W0RowV = _mm256_add_epi32(RowInc0V, W0RowV);
+		W1RowV = _mm256_add_epi32(RowInc1V, W1RowV);
+		W2RowV = _mm256_add_epi32(RowInc2V, W2RowV);
+
+		AttrW0Row += AttrRowInc0;
+		AttrW1Row += AttrRowInc1;
+		AttrW2Row += AttrRowInc2;
+
+	}
+	if(i & ~7){
+		ResultElement->Index[i] = -1;
+	}
+
+
+}
+#endif
