@@ -85,15 +85,15 @@ internal void fxd_RasterizeRectangle(struct RenderTarget *Target,
 
 
 
-internal void fxd_DrawQuadSSE(IScreenBuffer *Buffer,
+internal void fxd_DrawQuadSSE(struct RenderTarget *Target,
 	fxd_24_8 X1, fxd_24_8 Y1, float *Attr1,
 	fxd_24_8 X2, fxd_24_8 Y2, float *Attr2,
 	fxd_24_8 X3, fxd_24_8 Y3, float *Attr3,
 	fxd_24_8 X4, fxd_24_8 Y4, float *Attr4
 ){
 	//Diagonal is 2-4
-	fxd_RasterizeTriSSE(Buffer, X1, Y1, Attr1, X2, Y2, Attr2, X4, Y4, Attr4);
-	fxd_RasterizeTriSSE(Buffer, X2, Y2, Attr2, X3, Y3, Attr3, X4, Y4, Attr4);
+	fxd_RasterizeTriSSE(Target, X1, Y1, Attr1, X2, Y2, Attr2, X4, Y4, Attr4);
+	fxd_RasterizeTriSSE(Target, X2, Y2, Attr2, X3, Y3, Attr3, X4, Y4, Attr4);
 }
 
 internal void fxd_DrawQuadAVX(struct RenderTarget *Target,

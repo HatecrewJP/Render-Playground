@@ -2,7 +2,7 @@
 #include "application.h"
 #include "fxd.h"
 
-internal void fxd_RasterizeTriSSE(IScreenBuffer *Buffer,
+internal void fxd_RasterizeTriSSE(struct RenderTarget *Target,
 	fxd_24_8 _AX, fxd_24_8 _AY, float *_AttrA,
 	fxd_24_8 _BX, fxd_24_8 _BY, float *_AttrB,
 	fxd_24_8 _CX, fxd_24_8 _CY, float *_AttrC
@@ -55,11 +55,11 @@ internal void fxd_RasterizeTriSSE(IScreenBuffer *Buffer,
 	if(MinY < FXD_HALF){
 		MinY = FXD_HALF;
 	}
-	if(MaxX >= IntToFxd(Buffer->Width) - FXD_HALF){
-		MaxX = IntToFxd(Buffer->Width) - FXD_HALF;
+	if(MaxX >= IntToFxd(Target->Width) - FXD_HALF){
+		MaxX = IntToFxd(Target->Width) - FXD_HALF;
 	}
-	if(MaxY >= IntToFxd(Buffer->Height) - FXD_HALF){
-		MaxY = IntToFxd(Buffer->Height) - FXD_HALF;
+	if(MaxY >= IntToFxd(Target->Height) - FXD_HALF){
+		MaxY = IntToFxd(Target->Height) - FXD_HALF;
 	}
 	//Setup Position Interpolation
 	fxd_24_8 Inc0 = (AY - BY);
@@ -178,7 +178,7 @@ internal void fxd_RasterizeTriSSE(IScreenBuffer *Buffer,
 	W1RowV = _mm_add_epi32(W1RowV, Bias1);
 	W2RowV = _mm_add_epi32(W2RowV, Bias2);
 
-	unsigned *Row = (Buffer->Data + FxdToIntF(PY) * Buffer->Width + FxdToIntF(PX));
+	unsigned *Row = (Target->Data + FxdToIntF(PY) * Target->Width + FxdToIntF(PX));
 
 	fxd_24_8 ModuloMask = ~(4 * FXD_ONE - 1);
 
@@ -317,7 +317,7 @@ internal void fxd_RasterizeTriSSE(IScreenBuffer *Buffer,
 			X += FXD_ONE;
 		}
 
-		Row += Buffer->Width;
+		Row += Target->Width;
 		W0RowV = _mm_add_epi32(RowInc0V, W0RowV);
 		W1RowV = _mm_add_epi32(RowInc1V, W1RowV);
 		W2RowV = _mm_add_epi32(RowInc2V, W2RowV);
@@ -472,19 +472,19 @@ internal void fxd_RasterizeTriSSE2(struct RenderTarget *Target,
 
 
 	__m128 BaryARowV, BaryBRowV, BaryCRowV;
-	memcpy(&BaryARowV, &BaryW1RowV, sizeof(BaryARowV));
-	memcpy(&BaryBRowV, &BaryW2RowV, sizeof(BaryBRowV));
-	memcpy(&BaryCRowV, &BaryW0RowV, sizeof(BaryCRowV));
+	BaryARowV = BaryW1RowV;
+	BaryBRowV = BaryW2RowV;
+	BaryCRowV = BaryW0RowV;
 	
 	__m128 BaryAIncV, BaryBIncV, BaryCIncV;
-	memcpy(&BaryAIncV, &BaryInc1V, sizeof(BaryAIncV));
-	memcpy(&BaryBIncV, &BaryInc2V, sizeof(BaryBIncV));
-	memcpy(&BaryCIncV, &BaryInc0V, sizeof(BaryCIncV));
+	BaryAIncV = BaryInc1V;
+	BaryBIncV = BaryInc2V;
+	BaryCIncV = BaryInc0V;
 
 	__m128 BaryARowIncV, BaryBRowIncV, BaryCRowIncV;
-	memcpy(&BaryARowIncV, &BaryRowInc1V, sizeof(BaryARowIncV));
-	memcpy(&BaryBRowIncV, &BaryRowInc2V, sizeof(BaryBRowIncV));
-	memcpy(&BaryCRowIncV, &BaryRowInc0V, sizeof(BaryCRowIncV));
+	BaryARowIncV = BaryRowInc1V;
+	BaryBRowIncV = BaryRowInc2V;
+	BaryCRowIncV = BaryRowInc0V;
 
 	
 
@@ -507,9 +507,9 @@ internal void fxd_RasterizeTriSSE2(struct RenderTarget *Target,
 		__m128 BaryBV;
 		__m128 BaryCV;
 
-		memcpy(&BaryAV, &BaryARowV, sizeof(BaryAV));
-		memcpy(&BaryBV, &BaryBRowV, sizeof(BaryBV));
-		memcpy(&BaryCV, &BaryCRowV, sizeof(BaryCV));
+		BaryAV = BaryARowV;
+		BaryBV = BaryBRowV;
+		BaryCV = BaryCRowV;
 
 
 		__m128i *Pixels = (__m128i *)Row;
@@ -521,7 +521,7 @@ internal void fxd_RasterizeTriSSE2(struct RenderTarget *Target,
 			__m128 zB = _mm_mul_ps(BaryBV, BWV);
 			__m128 zC = _mm_mul_ps(BaryCV, CWV);
 
-			__m128 z = _mm_div_ps(_mm_set_ps1(1.0f), _mm_add_ps(zA, _mm_add_ps(zB, zC)));
+			__m128 z = _mm_rcp_ps(_mm_add_ps(zA, _mm_add_ps(zB, zC)));
 
 			__m128 NewDepthAV = _mm_mul_ps(_mm_mul_ps(AZV, AWV), _mm_mul_ps(BaryAV, z));
 			__m128 NewDepthBV = _mm_mul_ps(_mm_mul_ps(BZV, BWV), _mm_mul_ps(BaryBV, z));
@@ -549,10 +549,10 @@ internal void fxd_RasterizeTriSSE2(struct RenderTarget *Target,
 			__m128 ColorAV = _mm_add_ps(ColorAAV, _mm_add_ps(ColorABV, ColorACV));
 
 			__m128 fColorV[4];
-			memcpy(&fColorV[0], &ColorRV, sizeof(*fColorV));
-			memcpy(&fColorV[1], &ColorGV, sizeof(*fColorV));
-			memcpy(&fColorV[2], &ColorBV, sizeof(*fColorV));
-			memcpy(&fColorV[3], &ColorAV, sizeof(*fColorV));
+			fColorV[0] = ColorRV;
+			fColorV[1] = ColorGV;
+			fColorV[2] = ColorBV;
+			fColorV[3] = ColorAV;
 
 			__m128i AttrColorV = Float4ToARGBSSE(fColorV);
 
@@ -782,19 +782,19 @@ internal void fxd_RasterizeTriSSE3(struct RenderTarget *Target,
 
 
 	__m128 BaryARowV, BaryBRowV, BaryCRowV;
-	memcpy(&BaryARowV, &BaryW1RowV, sizeof(BaryARowV));
-	memcpy(&BaryBRowV, &BaryW2RowV, sizeof(BaryBRowV));
-	memcpy(&BaryCRowV, &BaryW0RowV, sizeof(BaryCRowV));
+	BaryARowV = BaryW1RowV;
+	BaryBRowV = BaryW2RowV;
+	BaryCRowV = BaryW0RowV;
 	
 	__m128 BaryAIncV, BaryBIncV, BaryCIncV;
-	memcpy(&BaryAIncV, &BaryInc1V, sizeof(BaryAIncV));
-	memcpy(&BaryBIncV, &BaryInc2V, sizeof(BaryBIncV));
-	memcpy(&BaryCIncV, &BaryInc0V, sizeof(BaryCIncV));
+	BaryAIncV = BaryInc1V;
+	BaryBIncV = BaryInc2V;
+	BaryCIncV = BaryInc0V;
 
 	__m128 BaryARowIncV, BaryBRowIncV, BaryCRowIncV;
-	memcpy(&BaryARowIncV, &BaryRowInc1V, sizeof(BaryARowIncV));
-	memcpy(&BaryBRowIncV, &BaryRowInc2V, sizeof(BaryBRowIncV));
-	memcpy(&BaryCRowIncV, &BaryRowInc0V, sizeof(BaryCRowIncV));
+	BaryARowIncV = BaryRowInc1V;
+	BaryBRowIncV = BaryRowInc2V;
+	BaryCRowIncV = BaryRowInc0V;
 
 	
 
@@ -817,9 +817,9 @@ internal void fxd_RasterizeTriSSE3(struct RenderTarget *Target,
 		__m128 BaryBV;
 		__m128 BaryCV;
 
-		memcpy(&BaryAV, &BaryARowV, sizeof(BaryAV));
-		memcpy(&BaryBV, &BaryBRowV, sizeof(BaryBV));
-		memcpy(&BaryCV, &BaryCRowV, sizeof(BaryCV));
+		BaryAV = BaryARowV;
+		BaryBV = BaryBRowV;
+		BaryCV = BaryCRowV;
 
 
 		__m128i *Pixels = (__m128i *)Row;
@@ -831,7 +831,8 @@ internal void fxd_RasterizeTriSSE3(struct RenderTarget *Target,
 			__m128 zB = _mm_mul_ps(BaryBV, BWV);
 			__m128 zC = _mm_mul_ps(BaryCV, CWV);
 
-			__m128 z = _mm_div_ps(_mm_set_ps1(1.0f), _mm_add_ps(zA, _mm_add_ps(zB, zC)));
+			__m128 z = _mm_rcp_ps(_mm_add_ps(zA, _mm_add_ps(zB, zC)));
+			
 
 			__m128 NewDepthAV = _mm_mul_ps(_mm_mul_ps(AZV, AWV), _mm_mul_ps(BaryAV, z));
 			__m128 NewDepthBV = _mm_mul_ps(_mm_mul_ps(BZV, BWV), _mm_mul_ps(BaryBV, z));
@@ -860,19 +861,18 @@ internal void fxd_RasterizeTriSSE3(struct RenderTarget *Target,
 
 			__m128i PixelV = _mm_lddqu_si128(Pixels);
 			__m128 fColorV[4];
-			memcpy(&fColorV[0], &ColorRV, sizeof(*fColorV));
-			memcpy(&fColorV[1], &ColorGV, sizeof(*fColorV));
-			memcpy(&fColorV[2], &ColorBV, sizeof(*fColorV));
-			memcpy(&fColorV[3], &ColorAV, sizeof(*fColorV));
+			fColorV[0] = ColorRV;
+			fColorV[1] = ColorGV;
+			fColorV[2] = ColorBV;
+			fColorV[3] = ColorAV;
 
 			__m128i AttrColorV = Float4ToARGBSSE(fColorV);
 
 			
-				
-			
 			AttrColorV = _mm_shuffle_epi8(AttrColorV, _mm_set_epi8(15, 14, 11, 10, 7, 6, 3, 2, 13, 12, 9, 8, 5, 4, 1, 0));
 			__m128i NewColorAR = _mm_unpackhi_epi8(AttrColorV, _mm_setzero_si128());
 			__m128i NewColorGB = _mm_unpacklo_epi8(AttrColorV, _mm_setzero_si128());
+
 			__m128i AlphaMask = _mm_shuffle_epi8(NewColorAR, _mm_set_epi8(15, 14, 15, 14, 11, 10, 11, 10, 7, 6, 7, 6, 3, 2, 3, 2));
 			__m128i InvAlphaMask = _mm_sub_epi16(_mm_set1_epi16(255), AlphaMask);
 
@@ -885,36 +885,34 @@ internal void fxd_RasterizeTriSSE3(struct RenderTarget *Target,
 			OldColorAR = _mm_mullo_epi16(OldColorAR, InvAlphaMask);
 			OldColorGB = _mm_mullo_epi16(OldColorGB, InvAlphaMask);
 
-			NewColorAR = _mm_div_epi16(NewColorAR, _mm_set1_epi16(255));
-			NewColorGB = _mm_div_epi16(NewColorGB, _mm_set1_epi16(255));
-			OldColorAR = _mm_div_epi16(OldColorAR, _mm_set1_epi16(255));
-			OldColorGB = _mm_div_epi16(OldColorGB, _mm_set1_epi16(255));
-			
-			__m128i Tmp1, Tmp2;
-			Tmp1 = _mm_set1_epi32(0x00ff00ff);
-			
 
-			NewColorAR = _mm_and_si128(NewColorAR,Tmp1);
-			NewColorGB = _mm_and_si128(NewColorGB,Tmp1);
-			OldColorAR = _mm_and_si128(OldColorAR,Tmp1);
-			OldColorGB = _mm_and_si128(OldColorGB,Tmp1);
+			//Division by 0xff approximation 
+			NewColorAR = _mm_add_epi16(NewColorAR, _mm_set1_epi16(0x80U));
+			NewColorGB = _mm_add_epi16(NewColorGB, _mm_set1_epi16(0x80U));
+			NewColorAR = _mm_srli_epi16(NewColorAR, 8);
+			NewColorGB = _mm_srli_epi16(NewColorGB, 8);
+
+			OldColorAR = _mm_add_epi16(OldColorAR, _mm_set1_epi16(0x80U));
+			OldColorGB = _mm_add_epi16(OldColorGB, _mm_set1_epi16(0x80U));
+			OldColorAR = _mm_srli_epi16(OldColorAR, 8);
+			OldColorGB = _mm_srli_epi16(OldColorGB, 8);
+	
+		
+			 Assert(_mm_testz_si128(NewColorAR,_mm_set1_epi32(0xff00ff00)));
+			 Assert(_mm_testz_si128(NewColorGB,_mm_set1_epi32(0xff00ff00)));
+			 Assert(_mm_testz_si128(OldColorAR,_mm_set1_epi32(0xff00ff00)));
+			 Assert(_mm_testz_si128(OldColorGB,_mm_set1_epi32(0xff00ff00)));
 
 			__m128i BlendAR = _mm_adds_epi16(NewColorAR, OldColorAR);
 			__m128i BlendGB = _mm_adds_epi16(NewColorGB, OldColorGB);
-			
 			BlendAR = _mm_shuffle_epi8(BlendAR, _mm_set_epi8(14,12,15,13,10,8,11,9,6,4,7,5,2,0,1,3));
 			BlendGB = _mm_shuffle_epi8(BlendGB, _mm_set_epi8(15,13,14,12,11,9,10,8,7,5,6,4,3,1,2,0));
+			BlendAR = _mm_and_si128(BlendAR, _mm_set1_epi32(0xffff0000));
+			BlendGB = _mm_and_si128(BlendGB, _mm_set1_epi32(0x0000ffff));
 
-			
-			Tmp1 = _mm_set1_epi32(0xffff0000);
-			Tmp2 = _mm_set1_epi32(0x0000ffff);
-
-
-			BlendAR = _mm_and_si128(BlendAR,Tmp1 );
-			BlendGB = _mm_and_si128(BlendGB, Tmp2);
-			
 			__m128i BlendRes = _mm_or_si128(BlendAR, BlendGB);
-			
+
+
 
 			__m128 DepthV = _mm_loadu_ps(Depths);
 			__m128 DepthMaskGt = _mm_cmpgt_ps(NewDepthV, DepthV);
@@ -928,9 +926,6 @@ internal void fxd_RasterizeTriSSE3(struct RenderTarget *Target,
 			__m128i Mask = _mm_andnot_si128(PixelCoverageMaskLt, _mm_castps_si128(DepthMaskGt));
 
 
-			
-
-			
 			__m128i TmpColor = _mm_blendv_epi8(PixelV, BlendRes, Mask);
 			__m128 TmpDepth = _mm_blendv_ps(DepthV, NewDepthV, _mm_castsi128_ps(Mask));
 			_mm_storeu_si128(Pixels, TmpColor);
@@ -979,9 +974,59 @@ internal void fxd_RasterizeTriSSE3(struct RenderTarget *Target,
 			unsigned AttrColor = Float4ToARGB(fColor);
 			
 			
+
+
+
 			unsigned TmpPixel = *Pixel;
+			unsigned short OldColors[4];
+			OldColors[0] = (unsigned short)((TmpPixel >> 24) & 0xff);
+			OldColors[1] = (unsigned short)((TmpPixel >> 16) & 0xff);
+			OldColors[2] = (unsigned short)((TmpPixel >>  8) & 0xff);
+			OldColors[3] = (unsigned short)((TmpPixel >>  0) & 0xff);
+
+
+
+			unsigned short NewColors[4];
+			NewColors[0] = (unsigned short)((AttrColor>> 24) & 0xff) ;
+			NewColors[1] = (unsigned short)((AttrColor>> 16) & 0xff) ;
+			NewColors[2] = (unsigned short)((AttrColor>>  8) & 0xff) ;
+			NewColors[3] = (unsigned short)((AttrColor>>  0) & 0xff) ;
+
+			
+
+			OldColors[1] *= (255 - NewColors[0]); NewColors[1] *= NewColors[0];
+			OldColors[2] *= (255 - NewColors[0]); NewColors[2] *= NewColors[0];
+			OldColors[3] *= (255 - NewColors[0]); NewColors[3] *= NewColors[0];
+			OldColors[0] *= (255 - NewColors[0]); NewColors[0] *= NewColors[0];
+
+			NewColors[0] /= 255; 
+			NewColors[1] /= 255; 
+			NewColors[2] /= 255; 
+			NewColors[3] /= 255; 
+
+			OldColors[0] /= 255;
+			OldColors[1] /= 255;
+			OldColors[2] /= 255;
+			OldColors[3] /= 255;
+
+			NewColors[0] += OldColors[0];
+			NewColors[1] += OldColors[1];
+			NewColors[2] += OldColors[2];
+			NewColors[3] += OldColors[3];
+
+			Assert((NewColors[0] & 0xff00) == 0);
+			Assert((NewColors[1] & 0xff00) == 0);
+			Assert((NewColors[2] & 0xff00) == 0);
+			Assert((NewColors[3] & 0xff00) == 0);
+
+			unsigned BlendedColor = 0;
+			BlendedColor |= (unsigned char)NewColors[0] << 24;
+			BlendedColor |= (unsigned char)NewColors[1] << 16;
+			BlendedColor |= (unsigned char)NewColors[2] <<  8;
+			BlendedColor |= (unsigned char)NewColors[3] <<  0;
+
 			float Depth = *Depths;
-			TmpPixel = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? AttrColor : TmpPixel;
+			TmpPixel = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? BlendedColor : TmpPixel;
 			Depth = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? NewDepth : Depth;
 			*Pixel = TmpPixel;
 			*Depths = Depth;

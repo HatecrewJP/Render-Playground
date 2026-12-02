@@ -468,6 +468,224 @@ internal void fxd_RasterizeTri2(struct RenderTarget *Target,
 		BaryCRow += BaryCRowInc;
 	}
 }
+internal void fxd_RasterizeTri3(struct RenderTarget *Target,
+	fxd_24_8 _AX, fxd_24_8 _AY, fxd_24_8 _AZ, fxd_24_8 _AW, float *_AttrA,
+	fxd_24_8 _BX, fxd_24_8 _BY, fxd_24_8 _BZ, fxd_24_8 _BW, float *_AttrB,
+	fxd_24_8 _CX, fxd_24_8 _CY, fxd_24_8 _CZ, fxd_24_8 _CW, float *_AttrC,
+	struct DepthBuffer *DepthBuffer
+){
+	//Alpha Blending
+
+	//Based on https://fgiesen.wordpress.com/2013/02/08/triangle-rasterization-in-practice/
+	//Input is Y-Down Counter-Clockwise tri. But the math is for Y-Up coordinate systems
+	//Change the orientation by swapping the order of the second and third vertex
+	//Then process this as a Y-Up Counter-Clockwise try
+	float AW = FxdToFloat(_AW); fxd_24_8 AX = _AX; fxd_24_8 AY = _AY; float AZ = FxdToFloat(_AZ) / AW;
+	float BW = FxdToFloat(_CW); fxd_24_8 BX = _CX; fxd_24_8 BY = _CY; float BZ = FxdToFloat(_CZ) / BW;
+	float CW = FxdToFloat(_BW); fxd_24_8 CX = _BX; fxd_24_8 CY = _BY; float CZ = FxdToFloat(_BZ) / CW;
+	
+
+	float *AttrA = _AttrA;
+	float *AttrB = _AttrC;
+	float *AttrC = _AttrB;
+
+	fxd_24_8 Area = fxd_TriOrientationS(AX, AY, BX, BY, CX, CY);
+	// Orientation < 0: Clockwise Orientation
+	// Orientation == 0: Triangle with Area 0
+	if(Area <= 0){
+		return;
+	}
+
+	fxd_24_8 MinX = fxd_Floor(fxd_Min3(AX, BX, CX)) + FXD_HALF;
+	fxd_24_8 MinY = fxd_Floor(fxd_Min3(AY, BY, CY)) + FXD_HALF;
+	fxd_24_8 MaxX = fxd_Floor(fxd_Max3(AX, BX, CX)) + FXD_HALF;
+	fxd_24_8 MaxY = fxd_Floor(fxd_Max3(AY, BY, CY)) + FXD_HALF;
+
+	if(MinX < FXD_HALF){
+		MinX = FXD_HALF;
+	}
+	if(MinY < FXD_HALF){
+		MinY = FXD_HALF;
+	}
+	if(MaxX >= IntToFxd(Target->Width) - FXD_HALF){
+		MaxX = IntToFxd(Target->Width) - FXD_HALF;
+	}
+	if(MaxY >= IntToFxd(Target->Height) - FXD_HALF){
+		MaxY = IntToFxd(Target->Height) - FXD_HALF;
+	}
+
+	//Setup Position Interpolation
+	fxd_24_8 Inc0 = (AY - BY);
+	fxd_24_8 Inc1 = (BY - CY);
+	fxd_24_8 Inc2 = (CY - AY);
+
+	fxd_24_8 RowInc0 = (BX - AX);
+	fxd_24_8 RowInc1 = (CX - BX);
+	fxd_24_8 RowInc2 = (AX - CX);
+
+	fxd_24_8 PX = MinX;
+	fxd_24_8 PY = MinY;
+
+	fxd_24_8 Bias0 = fxd_TestTopLeftRule(BX, BY, AX, AY) ? 0 : -FXD_FRAC_MIN;
+	fxd_24_8 Bias1 = fxd_TestTopLeftRule(CX, CY, BX, BY) ? 0 : -FXD_FRAC_MIN;
+	fxd_24_8 Bias2 = fxd_TestTopLeftRule(AX, AY, CX, CY) ? 0 : -FXD_FRAC_MIN;
+
+	fxd_24_8 W0Row = fxd_TriOrientationS(AX, AY, BX, BY, PX, PY);
+	fxd_24_8 W1Row = fxd_TriOrientationS(BX, BY, CX, CY, PX, PY);
+	fxd_24_8 W2Row = fxd_TriOrientationS(AX, AY, PX, PY, CX, CY);
+
+	
+	//Setup Barycentric Interpolation
+	float BaryW0Row = FxdToFloat(W0Row) / FxdToFloat(Area);
+	float BaryW1Row = FxdToFloat(W1Row) / FxdToFloat(Area);
+	float BaryW2Row = FxdToFloat(W2Row) / FxdToFloat(Area);
+
+	float BaryInc0 = FxdToFloat(Inc0) / FxdToFloat(Area);
+	float BaryInc1 = FxdToFloat(Inc1) / FxdToFloat(Area);
+	float BaryInc2 = FxdToFloat(Inc2) / FxdToFloat(Area);
+
+	float BaryRowInc0 = FxdToFloat(RowInc0) / FxdToFloat(Area);
+	float BaryRowInc1 = FxdToFloat(RowInc1) / FxdToFloat(Area);
+	float BaryRowInc2 = FxdToFloat(RowInc2) / FxdToFloat(Area);
+
+	float BaryARow = BaryW1Row;
+	float BaryBRow = BaryW2Row;
+	float BaryCRow = BaryW0Row;
+
+	float BaryAInc = BaryInc1;
+	float BaryBInc = BaryInc2;
+	float BaryCInc = BaryInc0;
+
+	float BaryARowInc = BaryRowInc1;
+	float BaryBRowInc = BaryRowInc2;
+	float BaryCRowInc = BaryRowInc0;
+
+
+	W0Row += Bias0;
+	W1Row += Bias1;
+	W2Row += Bias2;
+	
+	int OffsetY = FxdToIntF(PY);
+	int OffsetX = FxdToIntF(PX);
+	unsigned *Row = Target->Data + OffsetY * Target->Width + OffsetX;
+	float *DepthRow = DepthBuffer->Data + OffsetY * DepthBuffer->Width + OffsetX;
+	for(fxd_24_8 Y = MinY; Y <= MaxY; Y += FXD_ONE){
+		fxd_24_8 W0 = W0Row;
+		fxd_24_8 W1 = W1Row;
+		fxd_24_8 W2 = W2Row;
+
+		
+
+		float BaryA = BaryARow;
+		float BaryB = BaryBRow;
+		float BaryC = BaryCRow;
+
+	
+		
+		unsigned *Pixels = Row;
+		float *Depths = DepthRow;
+		for(fxd_24_8 X = MinX; X <= MaxX; X += FXD_ONE){
+			
+			
+			float z = 1.0f / (BaryA * AW + BaryB * BW + BaryC * CW);
+			float NewDepth = BaryA * AZ * AW * z + BaryB * BZ * BW * z + BaryC * CZ  * CW * z;
+			
+			float fColor[4] = {0};
+			fColor[0] = (AttrA[0] * AW) * BaryA * z + (AttrB[0] * BW) * BaryB * z + (AttrC[0] * CW) * BaryC * z;
+			fColor[1] = (AttrA[1] * AW) * BaryA * z + (AttrB[1] * BW) * BaryB * z + (AttrC[1] * CW) * BaryC * z;
+			fColor[2] = (AttrA[2] * AW) * BaryA * z + (AttrB[2] * BW) * BaryB * z + (AttrC[2] * CW) * BaryC * z;
+			fColor[3] = (AttrA[3] * AW) * BaryA * z + (AttrB[3] * BW) * BaryB * z + (AttrC[3] * CW) * BaryC * z;
+			Assert((BaryA + BaryB + BaryC) <= 1.05f);
+			unsigned AttrColor = Float4ToARGB(fColor);
+
+			unsigned TmpPixel = *Pixels;
+			unsigned short OldColors[4];
+			OldColors[0] = (unsigned short)((TmpPixel >> 24) & 0xff);
+			OldColors[1] = (unsigned short)((TmpPixel >> 16) & 0xff);
+			OldColors[2] = (unsigned short)((TmpPixel >> 8) & 0xff);
+			OldColors[3] = (unsigned short)((TmpPixel >> 0) & 0xff);
+
+
+
+			unsigned short NewColors[4];
+			NewColors[0] = (unsigned short)((AttrColor >> 24) & 0xff);
+			NewColors[1] = (unsigned short)((AttrColor >> 16) & 0xff);
+			NewColors[2] = (unsigned short)((AttrColor >> 8) & 0xff);
+			NewColors[3] = (unsigned short)((AttrColor >> 0) & 0xff);
+
+
+
+			OldColors[1] *= (255 - NewColors[0]); NewColors[1] *= NewColors[0];
+			OldColors[2] *= (255 - NewColors[0]); NewColors[2] *= NewColors[0];
+			OldColors[3] *= (255 - NewColors[0]); NewColors[3] *= NewColors[0];
+			OldColors[0] *= (255 - NewColors[0]); NewColors[0] *= NewColors[0];
+
+			NewColors[0] /= 255; OldColors[0] /= 255;
+			NewColors[1] /= 255; OldColors[1] /= 255;
+			NewColors[2] /= 255; OldColors[2] /= 255;
+			NewColors[3] /= 255; OldColors[3] /= 255;
+
+			
+			NewColors[0] += OldColors[0];
+			NewColors[1] += OldColors[1];
+			NewColors[2] += OldColors[2];
+			NewColors[3] += OldColors[3];
+
+			Assert((NewColors[0] & 0xff00) == 0);
+			Assert((NewColors[1] & 0xff00) == 0);
+			Assert((NewColors[2] & 0xff00) == 0);
+			Assert((NewColors[3] & 0xff00) == 0);
+
+			unsigned BlendedColor = 0;
+			BlendedColor |= (unsigned char)NewColors[0] << 24;
+			BlendedColor |= (unsigned char)NewColors[1] << 16;
+			BlendedColor |= (unsigned char)NewColors[2] << 8;
+			BlendedColor |= (unsigned char)NewColors[3] << 0;
+
+
+
+
+
+
+
+
+
+			float Depth = *Depths;
+			if((W0 | W1 | W2) >= 0){
+
+				TmpPixel = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? BlendedColor : TmpPixel;
+				Depth = ((W0 | W1 | W2) >= 0 && NewDepth <= Depth) ? NewDepth : Depth;
+			}
+			
+			*Depths = Depth;
+			*Pixels = TmpPixel;
+			W0 += Inc0;
+			W1 += Inc1;
+			W2 += Inc2;
+
+
+
+
+			BaryA += BaryAInc;
+			BaryB += BaryBInc;
+			BaryC += BaryCInc;
+
+			Pixels++;
+			Depths++;
+		}
+		Row += Target->Width;
+		DepthRow += DepthBuffer->Width;
+		W0Row += RowInc0;
+		W1Row += RowInc1;
+		W2Row += RowInc2;
+
+
+
+		BaryARow += BaryARowInc;
+		BaryBRow += BaryBRowInc;
+		BaryCRow += BaryCRowInc;
+	}
+}
 
 
 

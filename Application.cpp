@@ -159,7 +159,7 @@ internal void DrawIndexedTriangleList(struct RenderTarget *Target, struct Triang
 
 		TS1 = GlobalDebugCTX->GetTime();
 #if PERSPECTIVE_CORRECT
-		fxd_RasterizeTri2(Target,
+		fxd_RasterizeTri3(Target,
 			V1.X, V1.Y, V1.Z, V1.W, V1.ColorArr,
 			V2.X, V2.Y, V2.Z, V2.W, V2.ColorArr,
 			V3.X, V3.Y, V3.Z, V3.W, V3.ColorArr,
@@ -213,8 +213,6 @@ internal void DrawIndexedTriangleListSSE(struct RenderTarget *Target, struct Tri
 
 		long long TS1, TS2;
 		float TimeElapsed;
-		
-		
 
 		TS1 = GlobalDebugCTX->GetTime();
 #if PERSPECTIVE_CORRECT
@@ -278,7 +276,7 @@ internal void DrawIndexedTriangleListAVX(struct RenderTarget *Target, Triangle *
 
 		TS1 = GlobalDebugCTX->GetTime();
 #if PERSPECTIVE_CORRECT
-		fxd_RasterizeTriAVX2(Target,
+		fxd_RasterizeTriAVX3(Target,
 			V1.X, V1.Y, V1.Z, V1.W, V1.ColorArr,
 			V2.X, V2.Y, V2.Z, V2.W, V2.ColorArr,
 			V3.X, V3.Y, V3.Z, V3.W, V3.ColorArr,
@@ -339,7 +337,10 @@ internal Vertex Clip(Vertex *v){
 }
 
 RENDER_FRAME(RenderFrame){
-	int &Init = *(int*)MemBuffer;
+	int &Init     =*(int*)MemBuffer;
+	float &delta  = *((float *)MemBuffer + 4);
+	float &delta2 = *((float *)MemBuffer + 8);
+
 	*EnableFrameTime = 1;
 	GlobalDebugCTX = DebugCTX;
 	Assert(Buffer);
@@ -349,7 +350,8 @@ RENDER_FRAME(RenderFrame){
 	}
 	
 	if(!Init){
-
+		delta = 1.0f;
+		delta2 = 1.0f;
 		Init++;
 	}
 	struct RenderTarget RenderTarget;
@@ -378,7 +380,7 @@ RENDER_FRAME(RenderFrame){
 	
 
 
-	static float delta = 1.0f;
+	
 	if(Input->KeyDown){
 		delta -= 0.1f;
 		if(delta <= 1.0f) delta = 1.0f;
@@ -388,10 +390,9 @@ RENDER_FRAME(RenderFrame){
 		
 	}
 
-	static float delta2 = 0.2f;
 	if(Input->KeyLeft){
 		delta2 -= 0.1f;
-		if(delta2 <= 1.0f) delta = 1.0f;
+		if(delta2 <= 1.0f) delta2 = 1.0f;
 	}
 	if(Input->KeyRight){
 		delta2 += 0.1f;
@@ -400,18 +401,16 @@ RENDER_FRAME(RenderFrame){
 
 	SetBackgroundColorAVX(&RenderTarget, BackgroundColor);
 
-
-	
 	struct Vertex Vertices[] = {
-		-0.5f,  0.5f,  1.0f,  2.0f, { 255.0f,    0.0f,   0.0f,  255.f},
-		-0.5f, -0.5f,  1.0f,  2.0f, { 255.0f,    0.0f,   0.0f,  255.f},
-		 0.5f,  0.5f,  1.0f,  2.0f, {    0.0f,    0.0f,   0.0f, 255.f},
-		 0.5f, -0.5f,  1.0f,  2.0f, {    0.0f, 255.0f,   0.0f,  255.f},
+		-0.5f,  0.5f,  1.0f,  2.0f, {  255.0f,   0.0f,   25.0f,  255.f},
+		-0.5f, -0.5f,  1.0f,  2.0f, {  255.0f,   0.0f,   25.0f,  255.f},
+		 0.5f,  0.5f,  1.0f,  2.0f, {    0.0f, 250.0f,   25.0f,  255.f},
+		 0.5f, -0.5f,  1.0f,  2.0f, {    0.0f, 250.0f,   25.0f,  255.f},
 
-		-1.0f ,  1.0f, 1.0f, delta, {   0.0f,   0.0f, 255.0f, 125.0f},
-		-1.0f , -1.0f, 1.0f, delta, {   0.0f,   0.0f, 255.0f, 125.0f},
-		 1.0f ,  1.0f, 1.0f, 1.0f , { 255.0f,   0.0f,   0.0f, 125.0f},
-		 1.0f , -1.0f, 1.0f, 1.0f , { 255.0f,   0.0f,   0.0f, 125.0f},
+		-1.0f ,  1.0f, 1.0f, delta, {   0.0f,   0.0f, 255.0f,100.0f},
+		-1.0f , -1.0f, 1.0f, delta, {   0.0f,   0.0f, 255.0f,100.0f},
+		 1.0f ,  1.0f, 1.0f, 1.0f , { 255.0f,   0.0f,   0.0f,100.0f},
+		 1.0f , -1.0f, 1.0f, 1.0f , { 255.0f,   0.0f,   0.0f,100.0f},
 	};
 
 	int Indices[] = {
@@ -469,9 +468,9 @@ RENDER_FRAME(RenderFrame){
 		DepthBuffer.Data[i] = INFINITY;
 	}
 	
-	DrawIndexedTriangleListSSE(&RenderTarget, TriList, ArrayCount(TriList), Viewport, &DepthBuffer);
-
 	
+	DrawIndexedTriangleList(&RenderTarget, TriList, ArrayCount(TriList), Viewport, &DepthBuffer);
+
 
 
 	printf("\n");

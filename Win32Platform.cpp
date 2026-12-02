@@ -343,9 +343,15 @@ int APIENTRY WinMain(HINSTANCE hInst, HINSTANCE hInstPrev, PSTR cmdline, int cmd
 		if(NeedsResize){
 			RECT NewRect;
 			GetClientRect(WindowHandle, &NewRect);
+#if 0
 			UINT NewWidth = NewRect.right - NewRect.left +  8 - ((NewRect.right - NewRect.left) & 7);
-
 			UINT NewHeight = NewRect.bottom - NewRect.top + 8 - ((NewRect.bottom - NewRect.top) & 7);
+#else
+			UINT NewWidth = NewRect.right;
+			UINT NewHeight = NewRect.bottom;
+
+#endif
+
 			Win32ResizeFrameBuffer(&GlobalFrameBuffer, &BackBuffer,NewWidth,NewHeight);
 			NeedsResize = 0;
 		}
